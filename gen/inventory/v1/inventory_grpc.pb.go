@@ -19,8 +19,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SeatInventoryService_ListSeats_FullMethodName = "/inventory.v1.SeatInventoryService/ListSeats"
-	SeatInventoryService_HoldSeat_FullMethodName  = "/inventory.v1.SeatInventoryService/HoldSeat"
+	SeatInventoryService_ListSeats_FullMethodName   = "/inventory.v1.SeatInventoryService/ListSeats"
+	SeatInventoryService_HoldSeat_FullMethodName    = "/inventory.v1.SeatInventoryService/HoldSeat"
+	SeatInventoryService_ConfirmSeat_FullMethodName = "/inventory.v1.SeatInventoryService/ConfirmSeat"
 )
 
 // SeatInventoryServiceClient is the client API for SeatInventoryService service.
@@ -29,6 +30,7 @@ const (
 type SeatInventoryServiceClient interface {
 	ListSeats(ctx context.Context, in *ListSeatsRequest, opts ...grpc.CallOption) (*ListSeatsResponse, error)
 	HoldSeat(ctx context.Context, in *HoldSeatRequest, opts ...grpc.CallOption) (*HoldSeatResponse, error)
+	ConfirmSeat(ctx context.Context, in *ConfirmSeatRequest, opts ...grpc.CallOption) (*ConfirmSeatResponse, error)
 }
 
 type seatInventoryServiceClient struct {
@@ -59,12 +61,23 @@ func (c *seatInventoryServiceClient) HoldSeat(ctx context.Context, in *HoldSeatR
 	return out, nil
 }
 
+func (c *seatInventoryServiceClient) ConfirmSeat(ctx context.Context, in *ConfirmSeatRequest, opts ...grpc.CallOption) (*ConfirmSeatResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConfirmSeatResponse)
+	err := c.cc.Invoke(ctx, SeatInventoryService_ConfirmSeat_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SeatInventoryServiceServer is the server API for SeatInventoryService service.
 // All implementations must embed UnimplementedSeatInventoryServiceServer
 // for forward compatibility.
 type SeatInventoryServiceServer interface {
 	ListSeats(context.Context, *ListSeatsRequest) (*ListSeatsResponse, error)
 	HoldSeat(context.Context, *HoldSeatRequest) (*HoldSeatResponse, error)
+	ConfirmSeat(context.Context, *ConfirmSeatRequest) (*ConfirmSeatResponse, error)
 	mustEmbedUnimplementedSeatInventoryServiceServer()
 }
 
@@ -80,6 +93,9 @@ func (UnimplementedSeatInventoryServiceServer) ListSeats(context.Context, *ListS
 }
 func (UnimplementedSeatInventoryServiceServer) HoldSeat(context.Context, *HoldSeatRequest) (*HoldSeatResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method HoldSeat not implemented")
+}
+func (UnimplementedSeatInventoryServiceServer) ConfirmSeat(context.Context, *ConfirmSeatRequest) (*ConfirmSeatResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConfirmSeat not implemented")
 }
 func (UnimplementedSeatInventoryServiceServer) mustEmbedUnimplementedSeatInventoryServiceServer() {}
 func (UnimplementedSeatInventoryServiceServer) testEmbeddedByValue()                              {}
@@ -138,6 +154,24 @@ func _SeatInventoryService_HoldSeat_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SeatInventoryService_ConfirmSeat_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmSeatRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SeatInventoryServiceServer).ConfirmSeat(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SeatInventoryService_ConfirmSeat_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SeatInventoryServiceServer).ConfirmSeat(ctx, req.(*ConfirmSeatRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SeatInventoryService_ServiceDesc is the grpc.ServiceDesc for SeatInventoryService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -152,6 +186,10 @@ var SeatInventoryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HoldSeat",
 			Handler:    _SeatInventoryService_HoldSeat_Handler,
+		},
+		{
+			MethodName: "ConfirmSeat",
+			Handler:    _SeatInventoryService_ConfirmSeat_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

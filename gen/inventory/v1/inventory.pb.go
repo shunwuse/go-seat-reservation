@@ -28,6 +28,7 @@ const (
 	SeatState_SEAT_STATE_UNSPECIFIED SeatState = 0
 	SeatState_SEAT_STATE_AVAILABLE   SeatState = 1
 	SeatState_SEAT_STATE_HELD        SeatState = 2
+	SeatState_SEAT_STATE_BOOKED      SeatState = 3
 )
 
 // Enum value maps for SeatState.
@@ -36,11 +37,13 @@ var (
 		0: "SEAT_STATE_UNSPECIFIED",
 		1: "SEAT_STATE_AVAILABLE",
 		2: "SEAT_STATE_HELD",
+		3: "SEAT_STATE_BOOKED",
 	}
 	SeatState_value = map[string]int32{
 		"SEAT_STATE_UNSPECIFIED": 0,
 		"SEAT_STATE_AVAILABLE":   1,
 		"SEAT_STATE_HELD":        2,
+		"SEAT_STATE_BOOKED":      3,
 	}
 )
 
@@ -331,6 +334,110 @@ func (x *HoldSeatResponse) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type ConfirmSeatRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	SeatId        string                 `protobuf:"bytes,2,opt,name=seat_id,json=seatId,proto3" json:"seat_id,omitempty"`
+	HoldId        string                 `protobuf:"bytes,3,opt,name=hold_id,json=holdId,proto3" json:"hold_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmSeatRequest) Reset() {
+	*x = ConfirmSeatRequest{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmSeatRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmSeatRequest) ProtoMessage() {}
+
+func (x *ConfirmSeatRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmSeatRequest.ProtoReflect.Descriptor instead.
+func (*ConfirmSeatRequest) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ConfirmSeatRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ConfirmSeatRequest) GetSeatId() string {
+	if x != nil {
+		return x.SeatId
+	}
+	return ""
+}
+
+func (x *ConfirmSeatRequest) GetHoldId() string {
+	if x != nil {
+		return x.HoldId
+	}
+	return ""
+}
+
+type ConfirmSeatResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Seat          *Seat                  `protobuf:"bytes,1,opt,name=seat,proto3" json:"seat,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmSeatResponse) Reset() {
+	*x = ConfirmSeatResponse{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmSeatResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmSeatResponse) ProtoMessage() {}
+
+func (x *ConfirmSeatResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmSeatResponse.ProtoReflect.Descriptor instead.
+func (*ConfirmSeatResponse) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ConfirmSeatResponse) GetSeat() *Seat {
+	if x != nil {
+		return x.Seat
+	}
+	return nil
+}
+
 var File_inventory_v1_inventory_proto protoreflect.FileDescriptor
 
 const file_inventory_v1_inventory_proto_rawDesc = "" +
@@ -353,14 +460,23 @@ const file_inventory_v1_inventory_proto_rawDesc = "" +
 	"\x04seat\x18\x01 \x01(\v2\x12.inventory.v1.SeatR\x04seat\x12\x17\n" +
 	"\ahold_id\x18\x02 \x01(\tR\x06holdId\x129\n" +
 	"\n" +
-	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt*V\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"e\n" +
+	"\x12ConfirmSeatRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
+	"\aseat_id\x18\x02 \x01(\tR\x06seatId\x12\x17\n" +
+	"\ahold_id\x18\x03 \x01(\tR\x06holdId\"=\n" +
+	"\x13ConfirmSeatResponse\x12&\n" +
+	"\x04seat\x18\x01 \x01(\v2\x12.inventory.v1.SeatR\x04seat*m\n" +
 	"\tSeatState\x12\x1a\n" +
 	"\x16SEAT_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SEAT_STATE_AVAILABLE\x10\x01\x12\x13\n" +
-	"\x0fSEAT_STATE_HELD\x10\x022\xaf\x01\n" +
+	"\x0fSEAT_STATE_HELD\x10\x02\x12\x15\n" +
+	"\x11SEAT_STATE_BOOKED\x10\x032\x83\x02\n" +
 	"\x14SeatInventoryService\x12L\n" +
 	"\tListSeats\x12\x1e.inventory.v1.ListSeatsRequest\x1a\x1f.inventory.v1.ListSeatsResponse\x12I\n" +
-	"\bHoldSeat\x12\x1d.inventory.v1.HoldSeatRequest\x1a\x1e.inventory.v1.HoldSeatResponseB;Z9example.com/seat-reservation/gen/inventory/v1;inventoryv1b\x06proto3"
+	"\bHoldSeat\x12\x1d.inventory.v1.HoldSeatRequest\x1a\x1e.inventory.v1.HoldSeatResponse\x12R\n" +
+	"\vConfirmSeat\x12 .inventory.v1.ConfirmSeatRequest\x1a!.inventory.v1.ConfirmSeatResponseB;Z9example.com/seat-reservation/gen/inventory/v1;inventoryv1b\x06proto3"
 
 var (
 	file_inventory_v1_inventory_proto_rawDescOnce sync.Once
@@ -375,7 +491,7 @@ func file_inventory_v1_inventory_proto_rawDescGZIP() []byte {
 }
 
 var file_inventory_v1_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_inventory_v1_inventory_proto_goTypes = []any{
 	(SeatState)(0),                // 0: inventory.v1.SeatState
 	(*Seat)(nil),                  // 1: inventory.v1.Seat
@@ -383,22 +499,27 @@ var file_inventory_v1_inventory_proto_goTypes = []any{
 	(*ListSeatsResponse)(nil),     // 3: inventory.v1.ListSeatsResponse
 	(*HoldSeatRequest)(nil),       // 4: inventory.v1.HoldSeatRequest
 	(*HoldSeatResponse)(nil),      // 5: inventory.v1.HoldSeatResponse
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
+	(*ConfirmSeatRequest)(nil),    // 6: inventory.v1.ConfirmSeatRequest
+	(*ConfirmSeatResponse)(nil),   // 7: inventory.v1.ConfirmSeatResponse
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_inventory_v1_inventory_proto_depIdxs = []int32{
 	0, // 0: inventory.v1.Seat.state:type_name -> inventory.v1.SeatState
 	1, // 1: inventory.v1.ListSeatsResponse.seats:type_name -> inventory.v1.Seat
 	1, // 2: inventory.v1.HoldSeatResponse.seat:type_name -> inventory.v1.Seat
-	6, // 3: inventory.v1.HoldSeatResponse.expires_at:type_name -> google.protobuf.Timestamp
-	2, // 4: inventory.v1.SeatInventoryService.ListSeats:input_type -> inventory.v1.ListSeatsRequest
-	4, // 5: inventory.v1.SeatInventoryService.HoldSeat:input_type -> inventory.v1.HoldSeatRequest
-	3, // 6: inventory.v1.SeatInventoryService.ListSeats:output_type -> inventory.v1.ListSeatsResponse
-	5, // 7: inventory.v1.SeatInventoryService.HoldSeat:output_type -> inventory.v1.HoldSeatResponse
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	8, // 3: inventory.v1.HoldSeatResponse.expires_at:type_name -> google.protobuf.Timestamp
+	1, // 4: inventory.v1.ConfirmSeatResponse.seat:type_name -> inventory.v1.Seat
+	2, // 5: inventory.v1.SeatInventoryService.ListSeats:input_type -> inventory.v1.ListSeatsRequest
+	4, // 6: inventory.v1.SeatInventoryService.HoldSeat:input_type -> inventory.v1.HoldSeatRequest
+	6, // 7: inventory.v1.SeatInventoryService.ConfirmSeat:input_type -> inventory.v1.ConfirmSeatRequest
+	3, // 8: inventory.v1.SeatInventoryService.ListSeats:output_type -> inventory.v1.ListSeatsResponse
+	5, // 9: inventory.v1.SeatInventoryService.HoldSeat:output_type -> inventory.v1.HoldSeatResponse
+	7, // 10: inventory.v1.SeatInventoryService.ConfirmSeat:output_type -> inventory.v1.ConfirmSeatResponse
+	8, // [8:11] is the sub-list for method output_type
+	5, // [5:8] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_inventory_v1_inventory_proto_init() }
@@ -412,7 +533,7 @@ func file_inventory_v1_inventory_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_inventory_v1_inventory_proto_rawDesc), len(file_inventory_v1_inventory_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

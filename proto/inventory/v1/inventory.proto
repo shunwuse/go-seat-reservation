@@ -9,12 +9,14 @@ option go_package = "example.com/seat-reservation/gen/inventory/v1;inventoryv1";
 service SeatInventoryService {
   rpc ListSeats(ListSeatsRequest) returns (ListSeatsResponse);
   rpc HoldSeat(HoldSeatRequest) returns (HoldSeatResponse);
+  rpc ConfirmSeat(ConfirmSeatRequest) returns (ConfirmSeatResponse);
 }
 
 enum SeatState {
   SEAT_STATE_UNSPECIFIED = 0;
   SEAT_STATE_AVAILABLE = 1;
   SEAT_STATE_HELD = 2;
+  SEAT_STATE_BOOKED = 3;
 }
 
 message Seat {
@@ -40,4 +42,14 @@ message HoldSeatResponse {
   Seat seat = 1;
   string hold_id = 2;
   google.protobuf.Timestamp expires_at = 3;
+}
+
+message ConfirmSeatRequest {
+  string session_id = 1;
+  string seat_id = 2;
+  string hold_id = 3;
+}
+
+message ConfirmSeatResponse {
+  Seat seat = 1;
 }

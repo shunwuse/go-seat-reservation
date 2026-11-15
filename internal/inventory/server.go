@@ -32,6 +32,7 @@ type Server struct {
 type seatHold struct {
 	id        string
 	expiresAt time.Time
+	booked    bool
 }
 
 type holdResult struct {
@@ -70,8 +71,12 @@ func (s *Server) ListSeats(_ context.Context, req *inventoryv1.ListSeatsRequest)
 	seats := make([]*inventoryv1.Seat, 0, len(s.seatIDs))
 	for _, id := range s.seatIDs {
 		state := inventoryv1.SeatState_SEAT_STATE_AVAILABLE
-		if _, ok := s.currentHold(id, now); ok {
+		if hold, ok := s.currentHold(id, now); ok {
 			state = inventoryv1.SeatState_SEAT_STATE_HELD
+
+			if hold.booked {
+				state = inventoryv1.SeatState_SEAT_STATE_BOOKED
+			}
 		}
 
 		seats = append(seats, &inventoryv1.Seat{SeatId: id, State: state})
@@ -125,10 +130,41 @@ func (s *Server) HoldSeat(_ context.Context, req *inventoryv1.HoldSeatRequest) (
 	return result.response()
 }
 
+func (s *Server) ConfirmSeat(_ context.Context, req *inventoryv1.ConfirmSeatRequest) (*inventoryv1.ConfirmSeatResponse, error) {
+	if err := s.checkSession(req.GetSessionId()); err != nil {
+		return nil, err
+	}
+
+	id := req.GetSeatId()
+	if err := s.checkSeat(id); err != nil {
+		return nil, err
+	}
+
+	holdID := req.GetHoldId()
+	if strings.TrimSpace(holdID) == "" {
+		return nil, status.Error(codes.InvalidArgument, "hold_id is required")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	hold, ok := s.currentHold(id, s.now())
+	if !ok || hold.id != holdID {
+		return nil, status.Errorf(codes.FailedPrecondition, "hold is not valid for seat %q", id)
+	}
+
+	hold.booked = true
+	s.holds[id] = hold
+
+	return &inventoryv1.ConfirmSeatResponse{
+		Seat: &inventoryv1.Seat{SeatId: id, State: inventoryv1.SeatState_SEAT_STATE_BOOKED},
+	}, nil
+}
+
 // currentHold requires mu to be held. A hold is expired at, not after, expiresAt.
 func (s *Server) currentHold(seatID string, now time.Time) (seatHold, bool) {
 	hold, ok := s.holds[seatID]
-	if ok && !now.Before(hold.expiresAt) {
+	if ok && !hold.booked && !now.Before(hold.expiresAt) {
 		delete(s.holds, seatID)
 		return seatHold{}, false
 	}
