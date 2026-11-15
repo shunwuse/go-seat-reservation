@@ -1,0 +1,108 @@
+package inventory_test
+
+import (
+	"context"
+	"net"
+	"testing"
+	"time"
+
+	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	"example.com/seat-reservation/internal/inventory"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
+)
+
+func newClient(t *testing.T) inventoryv1.SeatInventoryServiceClient {
+	t.Helper()
+
+	listener := bufconn.Listen(1024 * 1024)
+	server := grpc.NewServer()
+	inventoryv1.RegisterSeatInventoryServiceServer(server, inventory.NewServer("demo", []string{"A11", "A12"}))
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() {
+		server.Stop()
+		_ = listener.Close()
+	})
+
+	conn, err := grpc.NewClient("passthrough:///inventory",
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return listener.DialContext(ctx)
+		}),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return inventoryv1.NewSeatInventoryServiceClient(conn)
+}
+
+func TestConcurrentHold(t *testing.T) {
+	client := newClient(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	list := &inventoryv1.ListSeatsRequest{SessionId: "demo"}
+	before, err := client.ListSeats(ctx, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSeatMap(t, before, inventoryv1.SeatState_SEAT_STATE_AVAILABLE)
+
+	type result struct {
+		response *inventoryv1.HoldSeatResponse
+		err      error
+	}
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	for range 2 {
+		go func() {
+			<-start
+			res, err := client.HoldSeat(ctx, &inventoryv1.HoldSeatRequest{
+				SessionId: "demo",
+				SeatId:    "A12",
+			})
+			results <- result{response: res, err: err}
+		}()
+	}
+	close(start)
+
+	var wins, conflicts int
+	for range 2 {
+		got := <-results
+		switch status.Code(got.err) {
+		case codes.OK:
+			wins++
+			seat := got.response.GetSeat()
+			if seat.GetSeatId() != "A12" || seat.GetState() != inventoryv1.SeatState_SEAT_STATE_HELD {
+				t.Errorf("winning hold returned %v; want A12 held", seat)
+			}
+		case codes.FailedPrecondition:
+			conflicts++
+		default:
+			t.Errorf("unexpected hold error: %v", got.err)
+		}
+	}
+	if wins != 1 || conflicts != 1 {
+		t.Fatalf("got %d wins and %d conflicts, want one of each", wins, conflicts)
+	}
+
+	after, err := client.ListSeats(ctx, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSeatMap(t, after, inventoryv1.SeatState_SEAT_STATE_HELD)
+}
+
+func assertSeatMap(t *testing.T, res *inventoryv1.ListSeatsResponse, wantA12 inventoryv1.SeatState) {
+	t.Helper()
+	seats := res.GetSeats()
+	if len(seats) != 2 ||
+		seats[0].GetSeatId() != "A11" || seats[0].GetState() != inventoryv1.SeatState_SEAT_STATE_AVAILABLE ||
+		seats[1].GetSeatId() != "A12" || seats[1].GetState() != wantA12 {
+		t.Fatalf("got seats %v; want A11 available and A12 %s", seats, wantA12)
+	}
+}
