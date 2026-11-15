@@ -11,7 +11,9 @@ import (
 	"example.com/seat-reservation/internal/inventory"
 	"example.com/seat-reservation/internal/reservation"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/proto"
 )
@@ -57,6 +59,36 @@ func TestReservationLifecycle(t *testing.T) {
 		t.Fatalf("read after confirm: got (%v, %v); want %v", stored, err, want)
 	}
 	assertSeatState(t, ctx, seats, inventoryv1.SeatState_SEAT_STATE_BOOKED)
+}
+
+func TestReservationRejectsSeatConflictAndOtherCustomer(t *testing.T) {
+	client, seats := newClients(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	created, err := client.CreateReservation(ctx, &reservationv1.CreateReservationRequest{
+		SessionId: "demo", SeatId: "A12", CustomerId: "alice",
+	})
+	if err != nil {
+		t.Fatalf("create Alice's reservation: %v", err)
+	}
+	id := created.GetReservation().GetReservationId()
+
+	_, err = client.CreateReservation(ctx, &reservationv1.CreateReservationRequest{
+		SessionId: "demo", SeatId: "A12", CustomerId: "bob",
+	})
+	if got := status.Code(err); got != codes.FailedPrecondition {
+		t.Fatalf("second reservation got %s; want FailedPrecondition", got)
+	}
+	_, err = client.GetReservation(ctx, &reservationv1.GetReservationRequest{ReservationId: id, CustomerId: "bob"})
+	if got := status.Code(err); got != codes.NotFound {
+		t.Fatalf("reading as Bob got %s; want NotFound", got)
+	}
+	_, err = client.ConfirmReservation(ctx, &reservationv1.ConfirmReservationRequest{ReservationId: id, CustomerId: "bob"})
+	if got := status.Code(err); got != codes.NotFound {
+		t.Fatalf("confirming as Bob got %s; want NotFound", got)
+	}
+	assertSeatState(t, ctx, seats, inventoryv1.SeatState_SEAT_STATE_HELD)
 }
 
 func assertSeatState(t *testing.T, ctx context.Context, client inventoryv1.SeatInventoryServiceClient, want inventoryv1.SeatState) {
