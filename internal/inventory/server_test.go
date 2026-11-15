@@ -18,10 +18,15 @@ import (
 
 func newClient(t *testing.T) inventoryv1.SeatInventoryServiceClient {
 	t.Helper()
+	return newClientForServer(t, inventory.NewServer("demo", []string{"A11", "A12"}))
+}
+
+func newClientForServer(t *testing.T, service inventoryv1.SeatInventoryServiceServer) inventoryv1.SeatInventoryServiceClient {
+	t.Helper()
 
 	listener := bufconn.Listen(1024 * 1024)
 	server := grpc.NewServer()
-	inventoryv1.RegisterSeatInventoryServiceServer(server, inventory.NewServer("demo", []string{"A11", "A12"}))
+	inventoryv1.RegisterSeatInventoryServiceServer(server, service)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() {
 		server.Stop()
