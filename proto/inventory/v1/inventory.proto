@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package inventory.v1;
+
+option go_package = "example.com/seat-reservation/gen/inventory/v1;inventoryv1";
+
+service SeatInventoryService {
+  rpc ListSeats(ListSeatsRequest) returns (ListSeatsResponse);
+  rpc HoldSeat(HoldSeatRequest) returns (HoldSeatResponse);
+}
+
+enum SeatState {
+  SEAT_STATE_UNSPECIFIED = 0;
+  SEAT_STATE_AVAILABLE = 1;
+  SEAT_STATE_HELD = 2;
+}
+
+message Seat {
+  string seat_id = 1;
+  SeatState state = 2;
+}
+
+message ListSeatsRequest {
+  string session_id = 1;
+}
+
+message ListSeatsResponse {
+  repeated Seat seats = 1;
+}
+
+message HoldSeatRequest {
+  string session_id = 1;
+  string seat_id = 2;
+}
+
+message HoldSeatResponse {
+  Seat seat = 1;
+}
