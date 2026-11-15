@@ -30,6 +30,7 @@ type reservationRecord struct {
 	seatID     string
 	holdID     string
 	expiresAt  time.Time
+	confirmed  bool
 }
 
 func NewServer(inventory inventoryv1.SeatInventoryServiceClient) *Server {
@@ -80,6 +81,33 @@ func (s *Server) GetReservation(_ context.Context, req *reservationv1.GetReserva
 	return &reservationv1.GetReservationResponse{Reservation: record.response()}, nil
 }
 
+func (s *Server) ConfirmReservation(ctx context.Context, req *reservationv1.ConfirmReservationRequest) (*reservationv1.ConfirmReservationResponse, error) {
+	record, err := s.lookup(req.GetReservationId(), req.GetCustomerId())
+	if err != nil {
+		return nil, err
+	}
+	if record.confirmed {
+		return &reservationv1.ConfirmReservationResponse{Reservation: record.response()}, nil
+	}
+
+	_, err = s.inventory.ConfirmSeat(ctx, &inventoryv1.ConfirmSeatRequest{
+		SessionId: record.sessionID,
+		SeatId:    record.seatID,
+		HoldId:    record.holdID,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	record.confirmed = true
+
+	s.mu.Lock()
+	s.reservations[record.id] = record
+	s.mu.Unlock()
+
+	return &reservationv1.ConfirmReservationResponse{Reservation: record.response()}, nil
+}
+
 func (s *Server) lookup(id, customerID string) (reservationRecord, error) {
 	if strings.TrimSpace(id) == "" || strings.TrimSpace(customerID) == "" {
 		return reservationRecord{}, status.Error(codes.InvalidArgument, "reservation_id and customer_id are required")
@@ -97,12 +125,17 @@ func (s *Server) lookup(id, customerID string) (reservationRecord, error) {
 }
 
 func (r reservationRecord) response() *reservationv1.Reservation {
+	state := reservationv1.ReservationState_RESERVATION_STATE_HELD
+	if r.confirmed {
+		state = reservationv1.ReservationState_RESERVATION_STATE_CONFIRMED
+	}
+
 	return &reservationv1.Reservation{
 		ReservationId: r.id,
 		SessionId:     r.sessionID,
 		SeatId:        r.seatID,
 		CustomerId:    r.customerID,
-		State:         reservationv1.ReservationState_RESERVATION_STATE_HELD,
+		State:         state,
 		ExpiresAt:     timestamppb.New(r.expiresAt),
 	}
 }
