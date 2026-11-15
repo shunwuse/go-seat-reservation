@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
@@ -23,21 +22,7 @@ type Server struct {
 	sessionID string
 	seatIDs   []string
 	now       func() time.Time
-
-	mu             sync.Mutex
-	holds          map[string]seatHold
-	holdOperations map[string]holdResult
-}
-
-type seatHold struct {
-	id        string
-	expiresAt time.Time
-	booked    bool
-}
-
-type holdResult struct {
-	seatID string
-	hold   seatHold
+	store     seatStore
 }
 
 func NewServer(sessionID string, seatIDs []string) *Server {
@@ -46,46 +31,43 @@ func NewServer(sessionID string, seatIDs []string) *Server {
 
 // NewServerWithClock lets expiry be tested without waiting for wall-clock time.
 func NewServerWithClock(sessionID string, seatIDs []string, now func() time.Time) *Server {
+	return newServer(sessionID, seatIDs, now, newMemoryStore())
+}
+
+func newServer(sessionID string, seatIDs []string, now func() time.Time, store seatStore) *Server {
 	ids := slices.Clone(seatIDs)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
 
-	return &Server{
-		sessionID:      sessionID,
-		seatIDs:        ids,
-		now:            now,
-		holds:          make(map[string]seatHold),
-		holdOperations: make(map[string]holdResult),
-	}
+	return &Server{sessionID: sessionID, seatIDs: ids, now: now, store: store}
 }
 
-func (s *Server) ListSeats(_ context.Context, req *inventoryv1.ListSeatsRequest) (*inventoryv1.ListSeatsResponse, error) {
+func (s *Server) ListSeats(ctx context.Context, req *inventoryv1.ListSeatsRequest) (*inventoryv1.ListSeatsResponse, error) {
 	if err := s.checkSession(req.GetSessionId()); err != nil {
 		return nil, err
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	now := s.now()
 	seats := make([]*inventoryv1.Seat, 0, len(s.seatIDs))
-	for _, id := range s.seatIDs {
-		state := inventoryv1.SeatState_SEAT_STATE_AVAILABLE
-		if hold, ok := s.currentHold(id, now); ok {
-			state = inventoryv1.SeatState_SEAT_STATE_HELD
-
-			if hold.booked {
-				state = inventoryv1.SeatState_SEAT_STATE_BOOKED
+	if err := s.store.view(ctx, func(holds map[string]seatHold) {
+		now := s.now()
+		for _, id := range s.seatIDs {
+			state := inventoryv1.SeatState_SEAT_STATE_AVAILABLE
+			if hold := holds[id]; hold.active(now) {
+				state = inventoryv1.SeatState_SEAT_STATE_HELD
+				if hold.booked {
+					state = inventoryv1.SeatState_SEAT_STATE_BOOKED
+				}
 			}
+			seats = append(seats, &inventoryv1.Seat{SeatId: id, State: state})
 		}
-
-		seats = append(seats, &inventoryv1.Seat{SeatId: id, State: state})
+	}); err != nil {
+		return nil, err
 	}
 
 	return &inventoryv1.ListSeatsResponse{Seats: seats}, nil
 }
 
-func (s *Server) HoldSeat(_ context.Context, req *inventoryv1.HoldSeatRequest) (*inventoryv1.HoldSeatResponse, error) {
+func (s *Server) HoldSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest) (*inventoryv1.HoldSeatResponse, error) {
 	if err := s.checkSession(req.GetSessionId()); err != nil {
 		return nil, err
 	}
@@ -99,38 +81,46 @@ func (s *Server) HoldSeat(_ context.Context, req *inventoryv1.HoldSeatRequest) (
 		return nil, status.Error(codes.InvalidArgument, "operation_id cannot be blank")
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if result, ok := s.holdOperations[operationID]; ok {
-		if result.seatID != id {
-			return nil, status.Error(codes.InvalidArgument, "operation_id was already used for another seat")
+	result := holdResult{seatID: id}
+	err := s.store.update(ctx, func(tx seatTx) error {
+		if operationID != "" {
+			previous, exists, err := tx.getOperation(operationID)
+			if err != nil {
+				return err
+			}
+			if exists {
+				if previous.seatID != id {
+					return status.Error(codes.InvalidArgument, "operation_id was already used for another seat")
+				}
+				result = previous
+				return nil
+			}
 		}
 
-		return result.response()
-	}
-
-	result := holdResult{
-		seatID: id,
-	}
-
-	now := s.now()
-	if _, occupied := s.currentHold(id, now); !occupied {
-		result.hold = seatHold{
-			id:        rand.Text(),
-			expiresAt: now.Add(holdTTL),
+		current, err := tx.getHold(id)
+		if err != nil {
+			return err
 		}
-
-		s.holds[id] = result.hold
-	}
-	if operationID != "" {
-		s.holdOperations[operationID] = result
+		now := s.now()
+		if !current.active(now) {
+			result.hold = seatHold{id: rand.Text(), expiresAt: now.Add(holdTTL)}
+			if err := tx.saveHold(id, result.hold); err != nil {
+				return err
+			}
+		}
+		if operationID != "" {
+			return tx.saveOperation(operationID, result)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	return result.response()
 }
 
-func (s *Server) ConfirmSeat(_ context.Context, req *inventoryv1.ConfirmSeatRequest) (*inventoryv1.ConfirmSeatResponse, error) {
+func (s *Server) ConfirmSeat(ctx context.Context, req *inventoryv1.ConfirmSeatRequest) (*inventoryv1.ConfirmSeatResponse, error) {
 	if err := s.checkSession(req.GetSessionId()); err != nil {
 		return nil, err
 	}
@@ -145,31 +135,25 @@ func (s *Server) ConfirmSeat(_ context.Context, req *inventoryv1.ConfirmSeatRequ
 		return nil, status.Error(codes.InvalidArgument, "hold_id is required")
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	err := s.store.update(ctx, func(tx seatTx) error {
+		hold, err := tx.getHold(id)
+		if err != nil {
+			return err
+		}
+		if !hold.active(s.now()) || hold.id != holdID {
+			return status.Errorf(codes.FailedPrecondition, "hold is not valid for seat %q", id)
+		}
 
-	hold, ok := s.currentHold(id, s.now())
-	if !ok || hold.id != holdID {
-		return nil, status.Errorf(codes.FailedPrecondition, "hold is not valid for seat %q", id)
+		hold.booked = true
+		return tx.saveHold(id, hold)
+	})
+	if err != nil {
+		return nil, err
 	}
-
-	hold.booked = true
-	s.holds[id] = hold
 
 	return &inventoryv1.ConfirmSeatResponse{
 		Seat: &inventoryv1.Seat{SeatId: id, State: inventoryv1.SeatState_SEAT_STATE_BOOKED},
 	}, nil
-}
-
-// currentHold requires mu to be held. A hold is expired at, not after, expiresAt.
-func (s *Server) currentHold(seatID string, now time.Time) (seatHold, bool) {
-	hold, ok := s.holds[seatID]
-	if ok && !hold.booked && !now.Before(hold.expiresAt) {
-		delete(s.holds, seatID)
-		return seatHold{}, false
-	}
-
-	return hold, ok
 }
 
 func (r holdResult) response() (*inventoryv1.HoldSeatResponse, error) {
