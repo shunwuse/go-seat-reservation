@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package inventory.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "example.com/seat-reservation/gen/inventory/v1;inventoryv1";
 
 service SeatInventoryService {
@@ -36,4 +38,6 @@ message HoldSeatRequest {
 
 message HoldSeatResponse {
   Seat seat = 1;
+  string hold_id = 2;
+  google.protobuf.Timestamp expires_at = 3;
 }

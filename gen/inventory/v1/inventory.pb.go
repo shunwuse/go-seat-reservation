@@ -9,6 +9,7 @@ package inventoryv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -273,6 +274,8 @@ func (x *HoldSeatRequest) GetOperationId() string {
 type HoldSeatResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Seat          *Seat                  `protobuf:"bytes,1,opt,name=seat,proto3" json:"seat,omitempty"`
+	HoldId        string                 `protobuf:"bytes,2,opt,name=hold_id,json=holdId,proto3" json:"hold_id,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -314,11 +317,25 @@ func (x *HoldSeatResponse) GetSeat() *Seat {
 	return nil
 }
 
+func (x *HoldSeatResponse) GetHoldId() string {
+	if x != nil {
+		return x.HoldId
+	}
+	return ""
+}
+
+func (x *HoldSeatResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
 var File_inventory_v1_inventory_proto protoreflect.FileDescriptor
 
 const file_inventory_v1_inventory_proto_rawDesc = "" +
 	"\n" +
-	"\x1cinventory/v1/inventory.proto\x12\finventory.v1\"N\n" +
+	"\x1cinventory/v1/inventory.proto\x12\finventory.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"N\n" +
 	"\x04Seat\x12\x17\n" +
 	"\aseat_id\x18\x01 \x01(\tR\x06seatId\x12-\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x17.inventory.v1.SeatStateR\x05state\"1\n" +
@@ -331,9 +348,12 @@ const file_inventory_v1_inventory_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
 	"\aseat_id\x18\x02 \x01(\tR\x06seatId\x12!\n" +
-	"\foperation_id\x18\x03 \x01(\tR\voperationId\":\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationId\"\x8e\x01\n" +
 	"\x10HoldSeatResponse\x12&\n" +
-	"\x04seat\x18\x01 \x01(\v2\x12.inventory.v1.SeatR\x04seat*V\n" +
+	"\x04seat\x18\x01 \x01(\v2\x12.inventory.v1.SeatR\x04seat\x12\x17\n" +
+	"\ahold_id\x18\x02 \x01(\tR\x06holdId\x129\n" +
+	"\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt*V\n" +
 	"\tSeatState\x12\x1a\n" +
 	"\x16SEAT_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SEAT_STATE_AVAILABLE\x10\x01\x12\x13\n" +
@@ -357,26 +377,28 @@ func file_inventory_v1_inventory_proto_rawDescGZIP() []byte {
 var file_inventory_v1_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_inventory_v1_inventory_proto_goTypes = []any{
-	(SeatState)(0),            // 0: inventory.v1.SeatState
-	(*Seat)(nil),              // 1: inventory.v1.Seat
-	(*ListSeatsRequest)(nil),  // 2: inventory.v1.ListSeatsRequest
-	(*ListSeatsResponse)(nil), // 3: inventory.v1.ListSeatsResponse
-	(*HoldSeatRequest)(nil),   // 4: inventory.v1.HoldSeatRequest
-	(*HoldSeatResponse)(nil),  // 5: inventory.v1.HoldSeatResponse
+	(SeatState)(0),                // 0: inventory.v1.SeatState
+	(*Seat)(nil),                  // 1: inventory.v1.Seat
+	(*ListSeatsRequest)(nil),      // 2: inventory.v1.ListSeatsRequest
+	(*ListSeatsResponse)(nil),     // 3: inventory.v1.ListSeatsResponse
+	(*HoldSeatRequest)(nil),       // 4: inventory.v1.HoldSeatRequest
+	(*HoldSeatResponse)(nil),      // 5: inventory.v1.HoldSeatResponse
+	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
 }
 var file_inventory_v1_inventory_proto_depIdxs = []int32{
 	0, // 0: inventory.v1.Seat.state:type_name -> inventory.v1.SeatState
 	1, // 1: inventory.v1.ListSeatsResponse.seats:type_name -> inventory.v1.Seat
 	1, // 2: inventory.v1.HoldSeatResponse.seat:type_name -> inventory.v1.Seat
-	2, // 3: inventory.v1.SeatInventoryService.ListSeats:input_type -> inventory.v1.ListSeatsRequest
-	4, // 4: inventory.v1.SeatInventoryService.HoldSeat:input_type -> inventory.v1.HoldSeatRequest
-	3, // 5: inventory.v1.SeatInventoryService.ListSeats:output_type -> inventory.v1.ListSeatsResponse
-	5, // 6: inventory.v1.SeatInventoryService.HoldSeat:output_type -> inventory.v1.HoldSeatResponse
-	5, // [5:7] is the sub-list for method output_type
-	3, // [3:5] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	6, // 3: inventory.v1.HoldSeatResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2, // 4: inventory.v1.SeatInventoryService.ListSeats:input_type -> inventory.v1.ListSeatsRequest
+	4, // 5: inventory.v1.SeatInventoryService.HoldSeat:input_type -> inventory.v1.HoldSeatRequest
+	3, // 6: inventory.v1.SeatInventoryService.ListSeats:output_type -> inventory.v1.ListSeatsResponse
+	5, // 7: inventory.v1.SeatInventoryService.HoldSeat:output_type -> inventory.v1.HoldSeatResponse
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_inventory_v1_inventory_proto_init() }
