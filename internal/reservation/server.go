@@ -14,6 +14,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+const (
+	maxHoldAttempts    = 2
+	holdAttemptTimeout = 500 * time.Millisecond
+)
+
 type Server struct {
 	reservationv1.UnimplementedReservationServiceServer
 
@@ -47,7 +52,7 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 	}
 
 	id := rand.Text()
-	hold, err := s.inventory.HoldSeat(ctx, &inventoryv1.HoldSeatRequest{
+	hold, err := s.holdSeat(ctx, &inventoryv1.HoldSeatRequest{
 		SessionId:   req.GetSessionId(),
 		SeatId:      req.GetSeatId(),
 		OperationId: id,
@@ -70,6 +75,28 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 	s.mu.Unlock()
 
 	return &reservationv1.CreateReservationResponse{Reservation: record.response()}, nil
+}
+
+func (s *Server) holdSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest) (*inventoryv1.HoldSeatResponse, error) {
+	var lastErr error
+	for range maxHoldAttempts {
+		if err := ctx.Err(); err != nil {
+			return nil, status.FromContextError(err).Err()
+		}
+
+		attemptCtx, cancel := context.WithTimeout(ctx, holdAttemptTimeout)
+		hold, err := s.inventory.HoldSeat(attemptCtx, req)
+		cancel()
+
+		switch status.Code(err) {
+		case codes.Unavailable, codes.DeadlineExceeded:
+			lastErr = err
+		default:
+			return hold, err
+		}
+	}
+
+	return nil, lastErr
 }
 
 func (s *Server) GetReservation(_ context.Context, req *reservationv1.GetReservationRequest) (*reservationv1.GetReservationResponse, error) {
