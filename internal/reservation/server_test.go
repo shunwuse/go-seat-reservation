@@ -104,8 +104,13 @@ func assertSeatState(t *testing.T, ctx context.Context, client inventoryv1.SeatI
 
 func newClients(t *testing.T) (reservationv1.ReservationServiceClient, inventoryv1.SeatInventoryServiceClient) {
 	t.Helper()
+	return newClientsForInventory(t, inventory.NewServer("demo", []string{"A12"}))
+}
+
+func newClientsForInventory(t *testing.T, service inventoryv1.SeatInventoryServiceServer) (reservationv1.ReservationServiceClient, inventoryv1.SeatInventoryServiceClient) {
+	t.Helper()
 	inventoryConn := newConn(t, func(server *grpc.Server) {
-		inventoryv1.RegisterSeatInventoryServiceServer(server, inventory.NewServer("demo", []string{"A12"}))
+		inventoryv1.RegisterSeatInventoryServiceServer(server, service)
 	})
 	seats := inventoryv1.NewSeatInventoryServiceClient(inventoryConn)
 	reservationConn := newConn(t, func(server *grpc.Server) {
