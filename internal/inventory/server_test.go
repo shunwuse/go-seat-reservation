@@ -106,3 +106,29 @@ func assertSeatMap(t *testing.T, res *inventoryv1.ListSeatsResponse, wantA12 inv
 		t.Fatalf("got seats %v; want A11 available and A12 %s", seats, wantA12)
 	}
 }
+
+func TestHoldSeatErrors(t *testing.T) {
+	client := newClient(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	for _, tt := range []struct {
+		name, sessionID, seatID string
+		want                    codes.Code
+	}{
+		{"missing session", "", "A12", codes.InvalidArgument},
+		{"unknown session", "other", "A12", codes.NotFound},
+		{"missing seat", "demo", "", codes.InvalidArgument},
+		{"unknown seat", "demo", "Z99", codes.NotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := client.HoldSeat(ctx, &inventoryv1.HoldSeatRequest{
+				SessionId: tt.sessionID,
+				SeatId:    tt.seatID,
+			})
+			if got := status.Code(err); got != tt.want {
+				t.Errorf("got %s, want %s (error: %v)", got, tt.want, err)
+			}
+		})
+	}
+}
