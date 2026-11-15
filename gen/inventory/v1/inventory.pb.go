@@ -214,6 +214,7 @@ type HoldSeatRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	SeatId        string                 `protobuf:"bytes,2,opt,name=seat_id,json=seatId,proto3" json:"seat_id,omitempty"`
+	OperationId   string                 `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -258,6 +259,13 @@ func (x *HoldSeatRequest) GetSessionId() string {
 func (x *HoldSeatRequest) GetSeatId() string {
 	if x != nil {
 		return x.SeatId
+	}
+	return ""
+}
+
+func (x *HoldSeatRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
 	}
 	return ""
 }
@@ -318,11 +326,12 @@ const file_inventory_v1_inventory_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"=\n" +
 	"\x11ListSeatsResponse\x12(\n" +
-	"\x05seats\x18\x01 \x03(\v2\x12.inventory.v1.SeatR\x05seats\"I\n" +
+	"\x05seats\x18\x01 \x03(\v2\x12.inventory.v1.SeatR\x05seats\"l\n" +
 	"\x0fHoldSeatRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
-	"\aseat_id\x18\x02 \x01(\tR\x06seatId\":\n" +
+	"\aseat_id\x18\x02 \x01(\tR\x06seatId\x12!\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationId\":\n" +
 	"\x10HoldSeatResponse\x12&\n" +
 	"\x04seat\x18\x01 \x01(\v2\x12.inventory.v1.SeatR\x04seat*V\n" +
 	"\tSeatState\x12\x1a\n" +

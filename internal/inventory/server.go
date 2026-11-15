@@ -18,8 +18,14 @@ type Server struct {
 	sessionID string
 	seatIDs   []string
 
-	mu   sync.Mutex
-	held map[string]bool
+	mu             sync.Mutex
+	held           map[string]bool
+	holdOperations map[string]holdResult
+}
+
+type holdResult struct {
+	seatID   string
+	acquired bool
 }
 
 func NewServer(sessionID string, seatIDs []string) *Server {
@@ -28,9 +34,10 @@ func NewServer(sessionID string, seatIDs []string) *Server {
 	ids = slices.Compact(ids)
 
 	return &Server{
-		sessionID: sessionID,
-		seatIDs:   ids,
-		held:      make(map[string]bool),
+		sessionID:      sessionID,
+		seatIDs:        ids,
+		held:           make(map[string]bool),
+		holdOperations: make(map[string]holdResult),
 	}
 }
 
@@ -69,18 +76,45 @@ func (s *Server) HoldSeat(_ context.Context, req *inventoryv1.HoldSeatRequest) (
 		return nil, status.Errorf(codes.NotFound, "seat %q not found", id)
 	}
 
-	// Check and update under the same lock so two requests cannot both win.
+	operationID := req.GetOperationId()
+	if operationID != "" && strings.TrimSpace(operationID) == "" {
+		return nil, status.Error(codes.InvalidArgument, "operation_id cannot be blank")
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.held[id] {
-		return nil, status.Errorf(codes.FailedPrecondition, "seat %q is already held", id)
+	if result, ok := s.holdOperations[operationID]; ok {
+		if result.seatID != id {
+			return nil, status.Error(codes.InvalidArgument, "operation_id was already used for another seat")
+		}
+
+		return result.response()
 	}
-	s.held[id] = true
+
+	result := holdResult{
+		seatID:   id,
+		acquired: !s.held[id],
+	}
+
+	if result.acquired {
+		s.held[id] = true
+	}
+	if operationID != "" {
+		s.holdOperations[operationID] = result
+	}
+
+	return result.response()
+}
+
+func (r holdResult) response() (*inventoryv1.HoldSeatResponse, error) {
+	if !r.acquired {
+		return nil, status.Errorf(codes.FailedPrecondition, "seat %q is already held", r.seatID)
+	}
 
 	return &inventoryv1.HoldSeatResponse{
 		Seat: &inventoryv1.Seat{
-			SeatId: id,
+			SeatId: r.seatID,
 			State:  inventoryv1.SeatState_SEAT_STATE_HELD,
 		},
 	}, nil
