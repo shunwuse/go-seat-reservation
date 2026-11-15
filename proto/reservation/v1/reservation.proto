@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package reservation.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "example.com/seat-reservation/gen/reservation/v1;reservationv1";
+
+service ReservationService {
+  rpc CreateReservation(CreateReservationRequest) returns (CreateReservationResponse);
+  rpc GetReservation(GetReservationRequest) returns (GetReservationResponse);
+  rpc ConfirmReservation(ConfirmReservationRequest) returns (ConfirmReservationResponse);
+}
+
+enum ReservationState {
+  RESERVATION_STATE_UNSPECIFIED = 0;
+  RESERVATION_STATE_HELD = 1;
+  RESERVATION_STATE_CONFIRMED = 2;
+}
+
+message Reservation {
+  string reservation_id = 1;
+  string session_id = 2;
+  string seat_id = 3;
+  string customer_id = 4;
+  ReservationState state = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message CreateReservationRequest {
+  string session_id = 1;
+  string seat_id = 2;
+  string customer_id = 3;
+}
+
+message CreateReservationResponse {
+  Reservation reservation = 1;
+}
+
+message GetReservationRequest {
+  string reservation_id = 1;
+  string customer_id = 2;
+}
+
+message GetReservationResponse {
+  Reservation reservation = 1;
+}
+
+message ConfirmReservationRequest {
+  string reservation_id = 1;
+  string customer_id = 2;
+}
+
+message ConfirmReservationResponse {
+  Reservation reservation = 1;
+}
