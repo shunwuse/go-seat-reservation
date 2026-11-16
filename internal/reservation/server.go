@@ -150,6 +150,25 @@ func (s *Server) ConfirmReservation(ctx context.Context, req *reservationv1.Conf
 	return &reservationv1.ConfirmReservationResponse{Reservation: record.response()}, nil
 }
 
+func (s *Server) ListReservations(ctx context.Context, req *reservationv1.ListReservationsRequest) (*reservationv1.ListReservationsResponse, error) {
+	sessionID, customerID := req.GetSessionId(), req.GetCustomerId()
+	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(customerID) == "" {
+		return nil, status.Error(codes.InvalidArgument, "session_id and customer_id are required")
+	}
+
+	records, err := s.store.list(ctx, sessionID, customerID)
+	if err != nil {
+		return nil, err
+	}
+
+	reservations := make([]*reservationv1.Reservation, 0, len(records))
+	for _, record := range records {
+		reservations = append(reservations, record.response())
+	}
+
+	return &reservationv1.ListReservationsResponse{Reservations: reservations}, nil
+}
+
 func (s *Server) lookup(ctx context.Context, id, customerID string) (reservationRecord, error) {
 	if strings.TrimSpace(id) == "" || strings.TrimSpace(customerID) == "" {
 		return reservationRecord{}, status.Error(codes.InvalidArgument, "reservation_id and customer_id are required")

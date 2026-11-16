@@ -97,12 +97,10 @@ func deleteHoldIntent(ctx context.Context, writer reservationWriter, id string) 
 }
 
 func (p *postgresStore) get(ctx context.Context, id string) (reservationRecord, bool, error) {
-	var record reservationRecord
-
-	err := p.pool.QueryRow(ctx, `
+	record, err := scanReservation(p.pool.QueryRow(ctx, `
 		SELECT reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed
 		FROM reservations WHERE reservation_id = $1
-	`, id).Scan(&record.id, &record.customerID, &record.sessionID, &record.seatID, &record.holdID, &record.expiresAt, &record.confirmed)
+	`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return reservationRecord{}, false, nil
 	}
@@ -111,6 +109,33 @@ func (p *postgresStore) get(ctx context.Context, id string) (reservationRecord, 
 	}
 
 	return record, true, nil
+}
+
+func (p *postgresStore) list(ctx context.Context, sessionID, customerID string) ([]reservationRecord, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed
+		FROM reservations WHERE session_id = $1 AND customer_id = $2
+		ORDER BY seat_id COLLATE "C", reservation_id COLLATE "C"
+	`, sessionID, customerID)
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+
+	records, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (reservationRecord, error) {
+		return scanReservation(row)
+	})
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+
+	return records, nil
+}
+
+func scanReservation(row pgx.Row) (reservationRecord, error) {
+	var record reservationRecord
+	err := row.Scan(&record.id, &record.customerID, &record.sessionID, &record.seatID, &record.holdID, &record.expiresAt, &record.confirmed)
+
+	return record, err
 }
 
 func storageError(ctx context.Context, err error) error {

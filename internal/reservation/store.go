@@ -1,7 +1,9 @@
 package reservation
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"sync"
 	"time"
 )
@@ -26,6 +28,7 @@ type holdIntent struct {
 type reservationStore interface {
 	save(ctx context.Context, record reservationRecord) error
 	get(ctx context.Context, id string) (reservationRecord, bool, error)
+	list(ctx context.Context, sessionID, customerID string) ([]reservationRecord, error)
 	saveHoldIntent(ctx context.Context, intent holdIntent) error
 	listHoldIntents(ctx context.Context) ([]holdIntent, error)
 	finishHold(ctx context.Context, record reservationRecord) error
@@ -61,6 +64,26 @@ func (m *memoryStore) get(_ context.Context, id string) (reservationRecord, bool
 	record, ok := m.reservations[id]
 
 	return record, ok, nil
+}
+
+func (m *memoryStore) list(_ context.Context, sessionID, customerID string) ([]reservationRecord, error) {
+	m.mu.Lock()
+	var records []reservationRecord
+	for _, record := range m.reservations {
+		if record.sessionID == sessionID && record.customerID == customerID {
+			records = append(records, record)
+		}
+	}
+	m.mu.Unlock()
+
+	slices.SortFunc(records, func(a, b reservationRecord) int {
+		if bySeat := cmp.Compare(a.seatID, b.seatID); bySeat != 0 {
+			return bySeat
+		}
+		return cmp.Compare(a.id, b.id)
+	})
+
+	return records, nil
 }
 
 func (m *memoryStore) saveHoldIntent(_ context.Context, intent holdIntent) error {
