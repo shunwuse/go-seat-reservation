@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -117,7 +118,8 @@ func newReservationTestDatabase(t *testing.T) *pgxpool.Config {
 	if err != nil {
 		t.Fatal("invalid RESERVATION_TEST_DSN")
 	}
-	schemaSQL, err := os.ReadFile("../../db/reservation/001_init.sql")
+	const migrationsDir = "../../db/reservation"
+	migrations, err := os.ReadDir(migrationsDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,8 +152,18 @@ func newReservationTestDatabase(t *testing.T) *pgxpool.Config {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if _, err := pool.Exec(ctx, string(schemaSQL)); err != nil {
-		t.Fatalf("initialize test schema: %v", err)
+	// ReadDir returns entries in filename order, so 001 runs before 002.
+	for _, file := range migrations {
+		if file.IsDir() || filepath.Ext(file.Name()) != ".sql" {
+			continue
+		}
+		sql, err := os.ReadFile(filepath.Join(migrationsDir, file.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, string(sql)); err != nil {
+			t.Fatalf("apply migration %s: %v", file.Name(), err)
+		}
 	}
 	return testCfg
 }
