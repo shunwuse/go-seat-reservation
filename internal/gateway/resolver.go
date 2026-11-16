@@ -5,26 +5,29 @@ import (
 	"errors"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 	"example.com/seat-reservation/internal/gateway/graph"
 	"example.com/seat-reservation/internal/gateway/graph/model"
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type Resolver struct {
-	inventory inventoryv1.SeatInventoryServiceClient
+	inventory   inventoryv1.SeatInventoryServiceClient
+	reservation reservationv1.ReservationServiceClient
 }
 
-func NewResolver(inventory inventoryv1.SeatInventoryServiceClient) *Resolver {
-	return &Resolver{inventory: inventory}
+func NewResolver(inventory inventoryv1.SeatInventoryServiceClient, reservation reservationv1.ReservationServiceClient) *Resolver {
+	return &Resolver{inventory: inventory, reservation: reservation}
 }
 
 func (r *Resolver) Query() graph.QueryResolver {
 	return r
 }
 
-func (r *Resolver) Session(ctx context.Context, id string, _ *string) (*model.Session, error) {
+func (r *Resolver) Session(ctx context.Context, id string, customerID *string) (*model.Session, error) {
 	response, err := r.inventory.ListSeats(ctx, &inventoryv1.ListSeatsRequest{SessionId: id})
 	if err != nil {
 		return nil, seatMapError(err)
@@ -47,7 +50,19 @@ func (r *Resolver) Session(ctx context.Context, id string, _ *string) (*model.Se
 		seats = append(seats, &model.Seat{ID: seat.GetSeatId(), State: state})
 	}
 
-	return &model.Session{ID: id, Seats: seats}, nil
+	session := &model.Session{ID: id, Seats: seats}
+	if customerID == nil || (graphql.GetFieldContext(ctx) != nil && !graphql.FieldRequested(ctx, "reservations")) {
+		return session, nil
+	}
+
+	reservations, err := r.listReservations(ctx, id, *customerID)
+	if err != nil {
+		return nil, err
+	}
+
+	session.Reservations = reservations
+
+	return session, nil
 }
 
 func seatMapError(err error) error {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 	"example.com/seat-reservation/internal/gateway"
 	"example.com/seat-reservation/internal/gateway/graph"
 	"example.com/seat-reservation/internal/lifecycle"
@@ -20,18 +21,28 @@ import (
 func main() {
 	listenAddr := flag.String("listen-addr", "127.0.0.1:8080", "gateway HTTP listen address")
 	inventoryAddr := flag.String("inventory-addr", "127.0.0.1:50051", "inventory gRPC target")
+	reservationAddr := flag.String("reservation-addr", "127.0.0.1:50052", "reservation gRPC target")
 	flag.Parse()
 
 	shutdown, stopSignals := lifecycle.ShutdownSignal()
 	defer stopSignals()
 
-	conn, err := grpc.NewClient(*inventoryAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	inventoryConn, err := grpc.NewClient(*inventoryAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer conn.Close()
+	defer inventoryConn.Close()
 
-	resolver := gateway.NewResolver(inventoryv1.NewSeatInventoryServiceClient(conn))
+	reservationConn, err := grpc.NewClient(*reservationAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer reservationConn.Close()
+
+	resolver := gateway.NewResolver(
+		inventoryv1.NewSeatInventoryServiceClient(inventoryConn),
+		reservationv1.NewReservationServiceClient(reservationConn),
+	)
 	graphql := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: resolver}))
 	graphql.AddTransport(transport.POST{})
 
