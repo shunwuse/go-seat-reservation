@@ -51,6 +51,13 @@ func main() {
 		}
 
 		service = reservation.NewPostgresServer(inventoryClient, pool)
+
+		recoveryCtx, cancelRecovery := context.WithTimeout(context.Background(), 5*time.Second)
+		err = service.RecoverPendingHolds(recoveryCtx)
+		cancelRecovery()
+		if err != nil {
+			log.Printf("recover pending holds: %v", err)
+		}
 	}
 
 	listener, err := net.Listen("tcp", *listenAddr)
