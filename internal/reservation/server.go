@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"strings"
-	"sync"
 	"time"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
@@ -23,26 +22,11 @@ type Server struct {
 	reservationv1.UnimplementedReservationServiceServer
 
 	inventory inventoryv1.SeatInventoryServiceClient
-
-	mu           sync.Mutex
-	reservations map[string]reservationRecord
-}
-
-type reservationRecord struct {
-	id         string
-	customerID string
-	sessionID  string
-	seatID     string
-	holdID     string
-	expiresAt  time.Time
-	confirmed  bool
+	store     reservationStore
 }
 
 func NewServer(inventory inventoryv1.SeatInventoryServiceClient) *Server {
-	return &Server{
-		inventory:    inventory,
-		reservations: make(map[string]reservationRecord),
-	}
+	return &Server{inventory: inventory, store: newMemoryStore()}
 }
 
 func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.CreateReservationRequest) (*reservationv1.CreateReservationResponse, error) {
@@ -70,9 +54,9 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 		expiresAt:  hold.GetExpiresAt().AsTime(),
 	}
 
-	s.mu.Lock()
-	s.reservations[id] = record
-	s.mu.Unlock()
+	if err := s.store.save(ctx, record); err != nil {
+		return nil, err
+	}
 
 	return &reservationv1.CreateReservationResponse{Reservation: record.response()}, nil
 }
@@ -99,8 +83,8 @@ func (s *Server) holdSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest)
 	return nil, lastErr
 }
 
-func (s *Server) GetReservation(_ context.Context, req *reservationv1.GetReservationRequest) (*reservationv1.GetReservationResponse, error) {
-	record, err := s.lookup(req.GetReservationId(), req.GetCustomerId())
+func (s *Server) GetReservation(ctx context.Context, req *reservationv1.GetReservationRequest) (*reservationv1.GetReservationResponse, error) {
+	record, err := s.lookup(ctx, req.GetReservationId(), req.GetCustomerId())
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +93,7 @@ func (s *Server) GetReservation(_ context.Context, req *reservationv1.GetReserva
 }
 
 func (s *Server) ConfirmReservation(ctx context.Context, req *reservationv1.ConfirmReservationRequest) (*reservationv1.ConfirmReservationResponse, error) {
-	record, err := s.lookup(req.GetReservationId(), req.GetCustomerId())
+	record, err := s.lookup(ctx, req.GetReservationId(), req.GetCustomerId())
 	if err != nil {
 		return nil, err
 	}
@@ -128,21 +112,22 @@ func (s *Server) ConfirmReservation(ctx context.Context, req *reservationv1.Conf
 
 	record.confirmed = true
 
-	s.mu.Lock()
-	s.reservations[record.id] = record
-	s.mu.Unlock()
+	if err := s.store.save(ctx, record); err != nil {
+		return nil, err
+	}
 
 	return &reservationv1.ConfirmReservationResponse{Reservation: record.response()}, nil
 }
 
-func (s *Server) lookup(id, customerID string) (reservationRecord, error) {
+func (s *Server) lookup(ctx context.Context, id, customerID string) (reservationRecord, error) {
 	if strings.TrimSpace(id) == "" || strings.TrimSpace(customerID) == "" {
 		return reservationRecord{}, status.Error(codes.InvalidArgument, "reservation_id and customer_id are required")
 	}
 
-	s.mu.Lock()
-	record, ok := s.reservations[id]
-	s.mu.Unlock()
+	record, ok, err := s.store.get(ctx, id)
+	if err != nil {
+		return reservationRecord{}, err
+	}
 
 	if !ok || record.customerID != customerID {
 		return reservationRecord{}, status.Error(codes.NotFound, "reservation not found")
