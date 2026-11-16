@@ -1,0 +1,54 @@
+package main
+
+import (
+	"flag"
+	"log"
+	"net"
+	"net/http"
+	"time"
+
+	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	"example.com/seat-reservation/internal/gateway"
+	"example.com/seat-reservation/internal/gateway/graph"
+	"example.com/seat-reservation/internal/lifecycle"
+	"github.com/99designs/gqlgen/graphql/handler"
+	"github.com/99designs/gqlgen/graphql/handler/transport"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+)
+
+func main() {
+	listenAddr := flag.String("listen-addr", "127.0.0.1:8080", "gateway HTTP listen address")
+	inventoryAddr := flag.String("inventory-addr", "127.0.0.1:50051", "inventory gRPC target")
+	flag.Parse()
+
+	shutdown, stopSignals := lifecycle.ShutdownSignal()
+	defer stopSignals()
+
+	conn, err := grpc.NewClient(*inventoryAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer conn.Close()
+
+	resolver := gateway.NewResolver(inventoryv1.NewSeatInventoryServiceClient(conn))
+	graphql := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: resolver}))
+	graphql.AddTransport(transport.POST{})
+
+	mux := http.NewServeMux()
+	mux.Handle("/graphql", graphql)
+
+	var sockets gateway.BrowserSockets
+	server := &http.Server{Handler: sockets.Track(mux), ReadHeaderTimeout: 5 * time.Second}
+
+	listener, err := net.Listen("tcp", *listenAddr)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Printf("gateway HTTP server listening on %s", listener.Addr())
+
+	if err := serveGateway(shutdown, server, listener, &sockets); err != nil {
+		log.Fatal(err)
+	}
+}
