@@ -9,6 +9,15 @@ import (
 	"strconv"
 )
 
+type HoldSeatInput struct {
+	SessionID  string `json:"sessionId"`
+	SeatID     string `json:"seatId"`
+	CustomerID string `json:"customerId"`
+}
+
+type Mutation struct {
+}
+
 type Query struct {
 }
 
