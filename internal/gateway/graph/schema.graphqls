@@ -1,0 +1,19 @@
+type Query {
+  session(id: ID!): Session!
+}
+
+type Session {
+  id: ID!
+  seats: [Seat!]!
+}
+
+type Seat {
+  id: ID!
+  state: SeatState!
+}
+
+enum SeatState {
+  AVAILABLE
+  HELD
+  BOOKED
+}

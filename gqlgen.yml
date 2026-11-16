@@ -1,0 +1,8 @@
+schema:
+  - internal/gateway/graph/*.graphqls
+exec:
+  package: graph
+  filename: internal/gateway/graph/generated.go
+model:
+  package: model
+  filename: internal/gateway/graph/model/models_gen.go
