@@ -35,26 +35,42 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 		return nil, status.Error(codes.InvalidArgument, "customer_id is required")
 	}
 
-	id := rand.Text()
+	intent := holdIntent{
+		id:         rand.Text(),
+		customerID: customerID,
+		sessionID:  req.GetSessionId(),
+		seatID:     req.GetSeatId(),
+	}
+	if err := s.store.saveHoldIntent(ctx, intent); err != nil {
+		return nil, err
+	}
+
 	hold, err := s.holdSeat(ctx, &inventoryv1.HoldSeatRequest{
-		SessionId:   req.GetSessionId(),
-		SeatId:      req.GetSeatId(),
-		OperationId: id,
+		SessionId:   intent.sessionID,
+		SeatId:      intent.seatID,
+		OperationId: intent.id,
 	})
 	if err != nil {
+		// An ambiguous failure leaves the original operation ID available for recovery.
+		switch status.Code(err) {
+		case codes.InvalidArgument, codes.NotFound, codes.FailedPrecondition:
+			if discardErr := s.store.discardHoldIntent(ctx, intent.id); discardErr != nil {
+				return nil, discardErr
+			}
+		}
 		return nil, err
 	}
 
 	record := reservationRecord{
-		id:         id,
-		customerID: customerID,
-		sessionID:  req.GetSessionId(),
-		seatID:     req.GetSeatId(),
+		id:         intent.id,
+		customerID: intent.customerID,
+		sessionID:  intent.sessionID,
+		seatID:     intent.seatID,
 		holdID:     hold.GetHoldId(),
 		expiresAt:  hold.GetExpiresAt().AsTime(),
 	}
 
-	if err := s.store.save(ctx, record); err != nil {
+	if err := s.store.finishHold(ctx, record); err != nil {
 		return nil, err
 	}
 
