@@ -10,6 +10,7 @@ service ReservationService {
   rpc CreateReservation(CreateReservationRequest) returns (CreateReservationResponse);
   rpc GetReservation(GetReservationRequest) returns (GetReservationResponse);
   rpc ConfirmReservation(ConfirmReservationRequest) returns (ConfirmReservationResponse);
+  rpc ListReservations(ListReservationsRequest) returns (ListReservationsResponse);
 }
 
 enum ReservationState {
@@ -53,4 +54,13 @@ message ConfirmReservationRequest {
 
 message ConfirmReservationResponse {
   Reservation reservation = 1;
+}
+
+message ListReservationsRequest {
+  string session_id = 1;
+  string customer_id = 2;
+}
+
+message ListReservationsResponse {
+  repeated Reservation reservations = 1;
 }
