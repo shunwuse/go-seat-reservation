@@ -53,6 +53,27 @@ func (p *postgresStore) saveHoldIntent(ctx context.Context, intent holdIntent) e
 	return storageError(ctx, err)
 }
 
+func (p *postgresStore) listHoldIntents(ctx context.Context) ([]holdIntent, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT reservation_id, customer_id, session_id, seat_id
+		FROM reservation_hold_intents ORDER BY reservation_id
+	`)
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+
+	intents, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (holdIntent, error) {
+		var intent holdIntent
+		err := row.Scan(&intent.id, &intent.customerID, &intent.sessionID, &intent.seatID)
+		return intent, err
+	})
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+
+	return intents, nil
+}
+
 func (p *postgresStore) finishHold(ctx context.Context, record reservationRecord) error {
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		if err := saveReservation(ctx, tx, record); err != nil {

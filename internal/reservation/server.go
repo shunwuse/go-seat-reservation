@@ -45,6 +45,18 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 		return nil, err
 	}
 
+	record, err := s.resolveHoldIntent(ctx, intent)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.finishHold(ctx, record); err != nil {
+		return nil, err
+	}
+
+	return &reservationv1.CreateReservationResponse{Reservation: record.response()}, nil
+}
+
+func (s *Server) resolveHoldIntent(ctx context.Context, intent holdIntent) (reservationRecord, error) {
 	hold, err := s.holdSeat(ctx, &inventoryv1.HoldSeatRequest{
 		SessionId:   intent.sessionID,
 		SeatId:      intent.seatID,
@@ -52,29 +64,32 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 	})
 	if err != nil {
 		// An ambiguous failure leaves the original operation ID available for recovery.
-		switch status.Code(err) {
-		case codes.InvalidArgument, codes.NotFound, codes.FailedPrecondition:
+		if isHoldRejection(err) {
 			if discardErr := s.store.discardHoldIntent(ctx, intent.id); discardErr != nil {
-				return nil, discardErr
+				return reservationRecord{}, discardErr
 			}
 		}
-		return nil, err
+
+		return reservationRecord{}, err
 	}
 
-	record := reservationRecord{
+	return reservationRecord{
 		id:         intent.id,
 		customerID: intent.customerID,
 		sessionID:  intent.sessionID,
 		seatID:     intent.seatID,
 		holdID:     hold.GetHoldId(),
 		expiresAt:  hold.GetExpiresAt().AsTime(),
-	}
+	}, nil
+}
 
-	if err := s.store.finishHold(ctx, record); err != nil {
-		return nil, err
+func isHoldRejection(err error) bool {
+	switch status.Code(err) {
+	case codes.InvalidArgument, codes.NotFound, codes.FailedPrecondition:
+		return true
+	default:
+		return false
 	}
-
-	return &reservationv1.CreateReservationResponse{Reservation: record.response()}, nil
 }
 
 func (s *Server) holdSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest) (*inventoryv1.HoldSeatResponse, error) {
