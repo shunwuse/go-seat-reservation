@@ -1,0 +1,66 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+
+	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	"example.com/seat-reservation/internal/gateway/graph"
+	"example.com/seat-reservation/internal/gateway/graph/model"
+	"github.com/vektah/gqlparser/v2/gqlerror"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+type Resolver struct {
+	inventory inventoryv1.SeatInventoryServiceClient
+}
+
+func NewResolver(inventory inventoryv1.SeatInventoryServiceClient) *Resolver {
+	return &Resolver{inventory: inventory}
+}
+
+func (r *Resolver) Query() graph.QueryResolver {
+	return r
+}
+
+func (r *Resolver) Session(ctx context.Context, id string) (*model.Session, error) {
+	response, err := r.inventory.ListSeats(ctx, &inventoryv1.ListSeatsRequest{SessionId: id})
+	if err != nil {
+		return nil, seatMapError(err)
+	}
+
+	seats := make([]*model.Seat, 0, len(response.GetSeats()))
+	for _, seat := range response.GetSeats() {
+		var state model.SeatState
+		switch seat.GetState() {
+		case inventoryv1.SeatState_SEAT_STATE_AVAILABLE:
+			state = model.SeatStateAvailable
+		case inventoryv1.SeatState_SEAT_STATE_HELD:
+			state = model.SeatStateHeld
+		case inventoryv1.SeatState_SEAT_STATE_BOOKED:
+			state = model.SeatStateBooked
+		default:
+			return nil, errors.New("seat map contains an unsupported seat state")
+		}
+
+		seats = append(seats, &model.Seat{ID: seat.GetSeatId(), State: state})
+	}
+
+	return &model.Session{ID: id, Seats: seats}, nil
+}
+
+func seatMapError(err error) error {
+	message, code := "could not load the seat map", "INTERNAL_SERVER_ERROR"
+
+	switch status.Code(err) {
+	case codes.InvalidArgument:
+		message, code = "invalid session ID", "BAD_USER_INPUT"
+	case codes.NotFound:
+		message, code = "session not found", "NOT_FOUND"
+	case codes.Unavailable, codes.DeadlineExceeded:
+		message, code = "seat map temporarily unavailable", "SERVICE_UNAVAILABLE"
+	}
+
+	return &gqlerror.Error{Message: message, Extensions: map[string]any{"code": code}}
+}
