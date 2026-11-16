@@ -1,10 +1,12 @@
 type Query {
-  session(id: ID!): Session!
+  session(id: ID!, customerId: ID): Session!
 }
 
 type Session {
   id: ID!
   seats: [Seat!]!
+  """Reservations for the requested customer, or null if no customer ID was supplied."""
+  reservations: [Reservation!]
 }
 
 type Seat {
@@ -16,4 +18,17 @@ enum SeatState {
   AVAILABLE
   HELD
   BOOKED
+}
+
+type Reservation {
+  id: ID!
+  seatId: ID!
+  state: ReservationState!
+  """Hold expiry as an RFC 3339 timestamp."""
+  expiresAt: String!
+}
+
+enum ReservationState {
+  HELD
+  CONFIRMED
 }

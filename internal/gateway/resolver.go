@@ -24,7 +24,7 @@ func (r *Resolver) Query() graph.QueryResolver {
 	return r
 }
 
-func (r *Resolver) Session(ctx context.Context, id string) (*model.Session, error) {
+func (r *Resolver) Session(ctx context.Context, id string, _ *string) (*model.Session, error) {
 	response, err := r.inventory.ListSeats(ctx, &inventoryv1.ListSeatsRequest{SessionId: id})
 	if err != nil {
 		return nil, seatMapError(err)

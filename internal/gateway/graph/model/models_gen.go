@@ -12,6 +12,14 @@ import (
 type Query struct {
 }
 
+type Reservation struct {
+	ID     string           `json:"id"`
+	SeatID string           `json:"seatId"`
+	State  ReservationState `json:"state"`
+	// Hold expiry as an RFC 3339 timestamp.
+	ExpiresAt string `json:"expiresAt"`
+}
+
 type Seat struct {
 	ID    string    `json:"id"`
 	State SeatState `json:"state"`
@@ -20,6 +28,63 @@ type Seat struct {
 type Session struct {
 	ID    string  `json:"id"`
 	Seats []*Seat `json:"seats"`
+	// Reservations for the requested customer, or null if no customer ID was supplied.
+	Reservations []*Reservation `json:"reservations,omitempty"`
+}
+
+type ReservationState string
+
+const (
+	ReservationStateHeld      ReservationState = "HELD"
+	ReservationStateConfirmed ReservationState = "CONFIRMED"
+)
+
+var AllReservationState = []ReservationState{
+	ReservationStateHeld,
+	ReservationStateConfirmed,
+}
+
+func (e ReservationState) IsValid() bool {
+	switch e {
+	case ReservationStateHeld, ReservationStateConfirmed:
+		return true
+	}
+	return false
+}
+
+func (e ReservationState) String() string {
+	return string(e)
+}
+
+func (e *ReservationState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReservationState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReservationState", str)
+	}
+	return nil
+}
+
+func (e ReservationState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReservationState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReservationState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 type SeatState string
