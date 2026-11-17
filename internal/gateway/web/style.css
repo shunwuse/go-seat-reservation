@@ -29,3 +29,11 @@ button:focus-visible { outline: 3px solid #196b95; outline-offset: 3px; }
 .seat[data-state="BOOKED"] { background: #e8eaf0; }
 .seat small { font-size: .8rem; }
 .status { min-height: 1.5rem; margin: 1rem 0 0; }
+.status:empty { display: none; }
+section + section { margin-top: 1rem; }
+.customer { display: grid; gap: .25rem; margin-bottom: 1rem; max-width: 17rem; }
+.customer input { font: inherit; border: 1px solid #60777a; border-radius: .5rem; padding: .5rem; }
+.seat button { margin-top: .25rem; }
+button:disabled { cursor: default; opacity: .6; }
+.reservations { padding-left: 1.25rem; margin-bottom: 0; }
+.reservations li { margin: .5rem 0; }
