@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"net"
@@ -39,8 +40,9 @@ func main() {
 	}
 	defer reservationConn.Close()
 
+	inventoryClient := inventoryv1.NewSeatInventoryServiceClient(inventoryConn)
 	resolver := gateway.NewResolver(
-		inventoryv1.NewSeatInventoryServiceClient(inventoryConn),
+		inventoryClient,
 		reservationv1.NewReservationServiceClient(reservationConn),
 	)
 	graphql := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: resolver}))
@@ -60,6 +62,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go gateway.PollSeatUpdates(ctx, inventoryClient, updates)
 
 	log.Printf("gateway HTTP server listening on %s", listener.Addr())
 
