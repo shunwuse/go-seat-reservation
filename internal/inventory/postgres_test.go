@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -73,7 +74,8 @@ func newPostgresTestPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal("invalid INVENTORY_TEST_DSN")
 	}
-	schemaSQL, err := os.ReadFile("../../db/inventory/001_init.sql")
+	const migrationsDir = "../../db/inventory"
+	migrations, err := os.ReadDir(migrationsDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +110,19 @@ func newPostgresTestPool(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 
-	if _, err := pool.Exec(ctx, string(schemaSQL)); err != nil {
-		t.Fatalf("initialize test schema: %v", err)
+	for _, file := range migrations {
+		if file.IsDir() || filepath.Ext(file.Name()) != ".sql" {
+			continue
+		}
+
+		sql, err := os.ReadFile(filepath.Join(migrationsDir, file.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, string(sql)); err != nil {
+			t.Fatalf("apply migration %s: %v", file.Name(), err)
+		}
 	}
+
 	return pool
 }
