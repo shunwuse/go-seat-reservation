@@ -2,12 +2,12 @@
 
 A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and microservice design in one Go monorepo. Two people can try to hold the same seat, but only one succeeds. Everyone watching the session sees availability change without refreshing the page.
 
-**Status: in development.** The in-memory inventory service supports listing seats and holding one seat over gRPC. The browser demo and full-stack startup below are still v1 targets.
+**Status: v1 complete.** The browser can show live availability, hold seats, and confirm a reservation. Docker Compose runs the gateway, both Go services, and their PostgreSQL databases.
 
 ## Goals
 
 - **WebSocket:** Build a session-scoped hub with heartbeat, bounded client queues, and reconnect handling. A slow browser must not block bookings or updates to other browsers.
-- **gRPC:** Use unary RPCs for reads and commands, and one server stream for inventory changes. Propagate deadlines, retry transient failures within the request budget, and make writes safe to retry with an operation ID.
+- **gRPC:** Use unary RPCs for reads and commands. Keep downstream hold retries within the caller's deadline and reuse the original operation ID.
 - **GraphQL:** Use a backend for frontend (BFF) to aggregate a session, its seat map, and the current user's reservations in one query. Mutations call gRPC; resolvers do not decide who gets a seat.
 - **Microservices:** Give inventory and reservations separate data ownership. Recover when an inventory operation succeeds but the reservation service times out or crashes before recording the result.
 
@@ -18,13 +18,13 @@ A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and
 - Show the current user's reservations and hold countdown. The server, not the browser countdown, decides when a hold expires.
 - Push seat-map changes to other browsers in the same session. After reconnecting, refresh the map even if some notifications were missed.
 
-Out of scope: payments, production authentication, multi-replica deployment, durable notification replay, and Web3 ticket issuance. Use demo identities to distinguish browsers locally.
+Out of scope: payments, production authentication, multi-replica deployment, gRPC streaming, durable notification replay, and Web3 ticket issuance. Demo customer IDs are supplied by the client; they are not authenticated identities.
 
 ## Stack
 
 - **Runtime:** Go, one repo and one `go.mod`; a minimal browser page served by the gateway.
 - **Interfaces:** `github.com/coder/websocket`; `google.golang.org/grpc` with Protobuf and Buf; `gqlgen` for GraphQL.
-- **Storage:** In memory first, then one PostgreSQL instance with two logical databases and separate roles. No cross-database reads, writes, or joins.
+- **Storage:** The services can run in memory or use `pgx` with two logical databases and separate roles on one PostgreSQL instance. Each service connects only to its own database.
 - **Verification:** Go tests with `bufconn`, a controllable clock for expiry, PostgreSQL integration tests, and a two-browser demo. Docker Compose for the full stack.
 
 ## Architecture & Flow
@@ -41,18 +41,17 @@ flowchart LR
     B -->|"GraphQL: query, hold, confirm"| G
     G -->|"WebSocket: seat map changed"| B
     G -->|"gRPC unary: manage reservations"| R
-    G -->|"gRPC unary: read seat map"| S
+    G -->|"gRPC unary: read and poll the seat map"| S
     R -->|"gRPC unary: hold or confirm a seat"| S
-    S -.->|"gRPC server stream: seat changes"| G
     R --- RDB
     S --- SDB
 ```
 
-1. **Read:** The gateway queries inventory for the seat map and reservations for the current user's booking state.
-2. **Hold or confirm:** The gateway forwards the request and operation ID to the reservation service, which calls inventory. Inventory updates the seat atomically and is the authority on whether the hold is still valid. If the outcome is unknown after a timeout, retry or reconcile with the same operation ID.
-3. **Notify and resync:** Inventory sends seat changes to the gateway, which broadcasts a `seat map changed` notification. Browsers use GraphQL to fetch the latest map. A browser reconnect triggers a refresh; when the upstream inventory stream reconnects, the gateway also prompts browsers that stayed connected to refresh. Notifications are not a history or a source of truth.
+1. **Read:** The gateway gets the seat map from Inventory. It calls Reservation only when the query both supplies a customer ID and selects `reservations`.
+2. **Hold or confirm:** Reservation records a hold intent before calling Inventory and uses that ID for any retry. Inventory atomically updates the seat and records the outcome. Reservation finishes successful intents in its own database. When it starts in database mode, it makes one bounded recovery pass over incomplete intents; if Inventory is unavailable, those intents remain for a later restart. A new client mutation is not an idempotent replay of a previous mutation.
+3. **Notify and resync:** The gateway polls Inventory once a second over unary gRPC, then broadcasts a `seatMapChanged` invalidation on change or recovery. Every new WebSocket connection also receives an initial invalidation. Browsers fetch the latest map over GraphQL instead of replaying missed messages. Inventory determines expiry when it reads or updates the seat; the browser countdown is only a display.
 
-## Planned Project Layout
+## Project Layout
 
 ```text
 cmd/inventory/           # inventory process entry point
@@ -63,6 +62,8 @@ internal/reservation/    # reservation workflow and reconciliation
 internal/gateway/        # GraphQL BFF, WebSocket hub, and browser demo
 proto/                   # versioned Protobuf source files
 gen/                     # Go packages generated by Buf
+db/                      # separate Inventory and Reservation migrations
+tests/                   # browser reconnect tests and full-stack smoke test
 docker-compose.yml       # gateway, both services, and PostgreSQL
 ```
 
@@ -72,26 +73,28 @@ docker-compose.yml       # gateway, both services, and PostgreSQL
 2. Add the reservation service over gRPC; test a successful hold whose response never arrives.
 3. Persist each service's state in its own database; recover a pending reservation after restart.
 4. Expose the flow through GraphQL and a minimal browser page. Verify it works with a manual refresh first.
-5. Add the inventory stream and WebSocket hub, then verify reconnect behavior.
+5. Add unary polling and the WebSocket hub, then verify reconnect behavior.
 6. Run the complete stack with Docker Compose and document the demo steps.
 
-## Run the Inventory Service
-
-```bash
-go run ./cmd/inventory
-```
-
-The gRPC server listens on `127.0.0.1:50051` and seeds session `demo` with 48 seats: rows A–F, numbered 11–18 in each row. Holds expire after 30 seconds unless confirmed. All seat state is in memory and is lost on restart.
-
-After editing the proto, run `buf lint` and `buf generate` with `protoc-gen-go` and `protoc-gen-go-grpc` on `PATH`.
-
-## Quick Start (v1 target)
+## Quick Start
 
 ```bash
 docker compose up --build
 ```
 
-Open `http://localhost:8080` in two browser profiles and use different demo identities.
+Open `http://localhost:8080` in two browser profiles or tabs and check that they use distinct demo customer IDs. The `demo` session has 48 seats: rows A–F, numbered 11–18 in each row. Holds expire after 30 seconds unless confirmed.
+
+Compose exposes only the gateway on the host and stores PostgreSQL data in `go-seat-reservation-db-data`. It does not automatically reuse the volume from older Compose configurations. The included database credentials and unauthenticated demo IDs are for local use only.
+
+## Development and Verification
+
+Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `go run ./cmd/gateway` in separate terminals. Both gRPC services default to in-memory storage. Set `INVENTORY_DSN` or `RESERVATION_DSN` to use a database that has that service's migrations applied in filename order.
+
+- `buf lint`, `buf generate`: lint and regenerate Protobuf code with `protoc-gen-go` and `protoc-gen-go-grpc` on `PATH`.
+- `go run github.com/99designs/gqlgen@v0.17.95 generate`: regenerate GraphQL code after a schema change.
+- `go test -race ./...`: run the Go tests. Set `INVENTORY_TEST_DSN` and/or `RESERVATION_TEST_DSN` to include PostgreSQL integration tests; those accounts need permission to create their own temporary schemas.
+- `node --test tests/browser/live.test.mjs`: exercise the reconnect backoff and snapshot refresh.
+- `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This books A12 and holds A11. The end-to-end test needs Node 22 or later.
 
 ## Acceptance Criteria
 
