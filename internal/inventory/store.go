@@ -31,19 +31,28 @@ type seatStore interface {
 type seatTx interface {
 	getHold(seatID string) (seatHold, error)
 	saveHold(seatID string, hold seatHold) error
+	wasReleased(seatID, holdID string) (bool, error)
+	releaseHold(seatID, holdID string) error
 	getOperation(operationID string) (holdResult, bool, error)
 	saveOperation(operationID string, result holdResult) error
+}
+
+type releaseKey struct {
+	seatID string
+	holdID string
 }
 
 type memoryStore struct {
 	mu         sync.Mutex
 	holds      map[string]seatHold
+	releases   map[releaseKey]struct{}
 	operations map[string]holdResult
 }
 
 func newMemoryStore() *memoryStore {
 	return &memoryStore{
 		holds:      make(map[string]seatHold),
+		releases:   make(map[releaseKey]struct{}),
 		operations: make(map[string]holdResult),
 	}
 }
@@ -67,6 +76,19 @@ func (m *memoryStore) getHold(seatID string) (seatHold, error) {
 
 func (m *memoryStore) saveHold(seatID string, hold seatHold) error {
 	m.holds[seatID] = hold
+	return nil
+}
+
+func (m *memoryStore) wasReleased(seatID, holdID string) (bool, error) {
+	_, exists := m.releases[releaseKey{seatID: seatID, holdID: holdID}]
+
+	return exists, nil
+}
+
+func (m *memoryStore) releaseHold(seatID, holdID string) error {
+	delete(m.holds, seatID)
+	m.releases[releaseKey{seatID: seatID, holdID: holdID}] = struct{}{}
+
 	return nil
 }
 

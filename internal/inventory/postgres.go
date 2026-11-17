@@ -19,7 +19,7 @@ type postgresStore struct {
 }
 
 // NewPostgresServer seeds the configured seats without resetting existing holds.
-// Apply db/inventory/001_init.sql before starting it.
+// Apply the migrations in db/inventory before starting it.
 func NewPostgresServer(ctx context.Context, pool *pgxpool.Pool, sessionID string, seatIDs []string) (*Server, error) {
 	if err := seedSeats(ctx, pool, sessionID, seatIDs); err != nil {
 		return nil, fmt.Errorf("seed inventory: %w", err)
@@ -136,6 +136,35 @@ func (p postgresTx) saveHold(seatID string, hold seatHold) error {
 		UPDATE inventory_seats SET hold_id = $3, expires_at = $4, booked = $5
 		WHERE session_id = $1 AND seat_id = $2
 	`, p.sessionID, seatID, hold.id, hold.expiresAt, hold.booked)
+
+	return err
+}
+
+func (p postgresTx) wasReleased(seatID, holdID string) (bool, error) {
+	var exists bool
+
+	err := p.tx.QueryRow(p.ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM inventory_hold_releases
+			WHERE session_id = $1 AND seat_id = $2 AND hold_id = $3
+		)
+	`, p.sessionID, seatID, holdID).Scan(&exists)
+
+	return exists, err
+}
+
+func (p postgresTx) releaseHold(seatID, holdID string) error {
+	if _, err := p.tx.Exec(p.ctx, `
+		UPDATE inventory_seats SET hold_id = NULL, expires_at = NULL
+		WHERE session_id = $1 AND seat_id = $2
+	`, p.sessionID, seatID); err != nil {
+		return err
+	}
+
+	_, err := p.tx.Exec(p.ctx, `
+		INSERT INTO inventory_hold_releases (session_id, seat_id, hold_id)
+		VALUES ($1, $2, $3)
+	`, p.sessionID, seatID, holdID)
 
 	return err
 }
