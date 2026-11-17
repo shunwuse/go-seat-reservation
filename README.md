@@ -81,7 +81,7 @@ docker-compose.yml       # gateway, both services, and PostgreSQL
 go run ./cmd/inventory
 ```
 
-The gRPC server listens on `127.0.0.1:50051` and seeds session `demo` with seats `A11`–`A13`. Holds expire after 30 seconds unless confirmed. All seat state is in memory and is lost on restart.
+The gRPC server listens on `127.0.0.1:50051` and seeds session `demo` with 48 seats: rows A–F, numbered 11–18 in each row. Holds expire after 30 seconds unless confirmed. All seat state is in memory and is lost on restart.
 
 After editing the proto, run `buf lint` and `buf generate` with `protoc-gen-go` and `protoc-gen-go-grpc` on `PATH`.
 

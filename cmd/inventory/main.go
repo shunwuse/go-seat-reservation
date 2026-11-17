@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -19,7 +20,8 @@ func main() {
 	defer stopSignals()
 
 	const sessionID = "demo"
-	seatIDs := []string{"A11", "A12", "A13"}
+
+	seatIDs := demoSeatIDs()
 
 	var service *inventory.Server
 	if dsn := os.Getenv("INVENTORY_DSN"); dsn == "" {
@@ -52,4 +54,19 @@ func main() {
 	if err := lifecycle.ServeGRPC(shutdown, server, listener, lifecycle.DrainTimeout); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func demoSeatIDs() []string {
+	const rows = "ABCDEF"
+	const firstSeat = 11
+	const seatsPerRow = 8
+
+	ids := make([]string, 0, len(rows)*seatsPerRow)
+	for _, row := range rows {
+		for seat := firstSeat; seat < firstSeat+seatsPerRow; seat++ {
+			ids = append(ids, fmt.Sprintf("%c%d", row, seat))
+		}
+	}
+
+	return ids
 }
