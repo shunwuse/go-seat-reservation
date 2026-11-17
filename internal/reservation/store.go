@@ -16,6 +16,7 @@ type reservationRecord struct {
 	holdID     string
 	expiresAt  time.Time
 	confirmed  bool
+	released   bool
 }
 
 type holdIntent struct {

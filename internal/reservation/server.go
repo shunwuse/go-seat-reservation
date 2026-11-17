@@ -131,6 +131,9 @@ func (s *Server) ConfirmReservation(ctx context.Context, req *reservationv1.Conf
 	if record.confirmed {
 		return &reservationv1.ConfirmReservationResponse{Reservation: record.response()}, nil
 	}
+	if record.released {
+		return nil, status.Error(codes.FailedPrecondition, "the hold has been released")
+	}
 
 	_, err = s.inventory.ConfirmSeat(ctx, &inventoryv1.ConfirmSeatRequest{
 		SessionId: record.sessionID,
@@ -188,8 +191,11 @@ func (s *Server) lookup(ctx context.Context, id, customerID string) (reservation
 
 func (r reservationRecord) response() *reservationv1.Reservation {
 	state := reservationv1.ReservationState_RESERVATION_STATE_HELD
-	if r.confirmed {
+	switch {
+	case r.confirmed:
 		state = reservationv1.ReservationState_RESERVATION_STATE_CONFIRMED
+	case r.released:
+		state = reservationv1.ReservationState_RESERVATION_STATE_RELEASED
 	}
 
 	return &reservationv1.Reservation{

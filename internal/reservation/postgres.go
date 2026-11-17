@@ -32,14 +32,15 @@ type reservationWriter interface {
 }
 
 func saveReservation(ctx context.Context, writer reservationWriter, record reservationRecord) error {
-	// Only confirmation can change after a reservation has been created.
+	// Replaying an earlier write must not undo a terminal state.
 	_, err := writer.Exec(ctx, `
 		INSERT INTO reservations (
-			reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed
-		) VALUES ($1, $2, $3, $4, $5, $6, $7)
+			reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed, released
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (reservation_id) DO UPDATE
-		SET confirmed = reservations.confirmed OR EXCLUDED.confirmed
-	`, record.id, record.customerID, record.sessionID, record.seatID, record.holdID, record.expiresAt, record.confirmed)
+		SET confirmed = reservations.confirmed OR EXCLUDED.confirmed,
+		    released = reservations.released OR EXCLUDED.released
+	`, record.id, record.customerID, record.sessionID, record.seatID, record.holdID, record.expiresAt, record.confirmed, record.released)
 
 	return err
 }
@@ -98,7 +99,7 @@ func deleteHoldIntent(ctx context.Context, writer reservationWriter, id string) 
 
 func (p *postgresStore) get(ctx context.Context, id string) (reservationRecord, bool, error) {
 	record, err := scanReservation(p.pool.QueryRow(ctx, `
-		SELECT reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed
+		SELECT reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed, released
 		FROM reservations WHERE reservation_id = $1
 	`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -113,7 +114,7 @@ func (p *postgresStore) get(ctx context.Context, id string) (reservationRecord, 
 
 func (p *postgresStore) list(ctx context.Context, sessionID, customerID string) ([]reservationRecord, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed
+		SELECT reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed, released
 		FROM reservations WHERE session_id = $1 AND customer_id = $2
 		ORDER BY seat_id COLLATE "C", reservation_id COLLATE "C"
 	`, sessionID, customerID)
@@ -133,7 +134,7 @@ func (p *postgresStore) list(ctx context.Context, sessionID, customerID string) 
 
 func scanReservation(row pgx.Row) (reservationRecord, error) {
 	var record reservationRecord
-	err := row.Scan(&record.id, &record.customerID, &record.sessionID, &record.seatID, &record.holdID, &record.expiresAt, &record.confirmed)
+	err := row.Scan(&record.id, &record.customerID, &record.sessionID, &record.seatID, &record.holdID, &record.expiresAt, &record.confirmed, &record.released)
 
 	return record, err
 }
