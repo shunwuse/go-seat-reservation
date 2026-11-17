@@ -15,6 +15,9 @@ const sessionQuery = `query($id: ID!, $customer: ID) {
 const holdMutation = `mutation($input: HoldSeatInput!) {
   holdSeat(input: $input) { seatId }
 }`;
+const confirmMutation = `mutation($input: ConfirmReservationInput!) {
+  confirmReservation(input: $input) { seatId }
+}`;
 
 customer.value = sessionStorage.getItem("customerId") ||
   "guest-" + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
@@ -67,9 +70,19 @@ function renderReservations(records) {
     const row = document.createElement("li");
     row.textContent = record.seatId + " · ";
     const detail = document.createElement("span");
-    if (record.state === "HELD") detail.dataset.expiresAt = record.expiresAt;
-    else detail.textContent = record.state.toLowerCase();
     row.append(detail);
+    if (record.state === "HELD") {
+      detail.dataset.expiresAt = record.expiresAt;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.confirm = "";
+      button.textContent = "Confirm";
+      button.setAttribute("aria-label", "Confirm seat " + record.seatId);
+      button.addEventListener("click", () => confirmReservation(record.id));
+      row.append(button);
+    } else {
+      detail.textContent = record.state.toLowerCase();
+    }
     return row;
   }));
   updateCountdowns();
@@ -79,22 +92,37 @@ function updateCountdowns() {
   for (const item of reservations.querySelectorAll("[data-expires-at]")) {
     const seconds = Math.max(0, Math.ceil((Date.parse(item.dataset.expiresAt) - Date.now()) / 1000));
     item.textContent = seconds ? `held · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "hold expired";
+    item.parentElement.querySelector("[data-confirm]").disabled = !seconds;
   }
 }
 
-async function holdSeat(seatId) {
+function holdSeat(seatId) {
+  return performAction("Holding " + seatId + "…", async customerId => {
+    const data = await graphQL(holdMutation, { input: { sessionId, seatId, customerId } });
+    return "Held " + data.holdSeat.seatId + ".";
+  });
+}
+
+function confirmReservation(reservationId) {
+  return performAction("Confirming the reservation…", async customerId => {
+    const data = await graphQL(confirmMutation, { input: { reservationId, customerId } });
+    return "Confirmed " + data.confirmReservation.seatId + ".";
+  });
+}
+
+async function performAction(pending, action) {
   const customerId = customer.value.trim();
   if (acting || !customerId) {
     if (!customerId) actionStatus.textContent = "Enter a demo customer ID first.";
     return;
   }
   acting = true;
-  actionStatus.textContent = "Holding " + seatId + "…";
+  actionStatus.textContent = pending;
   try {
-    const data = await graphQL(holdMutation, { input: { sessionId, seatId, customerId } });
-    actionStatus.textContent = "Held " + data.holdSeat.seatId + ".";
+    const message = await action(customerId);
+    if (customerId === customer.value.trim()) actionStatus.textContent = message;
   } catch (error) {
-    actionStatus.textContent = error.message;
+    if (customerId === customer.value.trim()) actionStatus.textContent = error.message;
   } finally {
     acting = false;
     refresh();
@@ -119,6 +147,7 @@ async function refresh() {
 
 customer.addEventListener("change", () => {
   sessionStorage.setItem("customerId", customer.value.trim());
+  reservations.replaceChildren();
   actionStatus.textContent = "";
   refresh();
 });
