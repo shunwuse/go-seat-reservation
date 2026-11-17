@@ -46,8 +46,11 @@ func main() {
 	graphql := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: resolver}))
 	graphql.AddTransport(transport.POST{})
 
+	updates := gateway.NewSeatUpdates("demo")
+
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", graphql)
+	mux.Handle("/ws", updates)
 	mux.Handle("/", gateway.BrowserHandler())
 
 	var sockets gateway.BrowserSockets
