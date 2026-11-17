@@ -9,6 +9,11 @@ import (
 	"strconv"
 )
 
+type ConfirmReservationInput struct {
+	ReservationID string `json:"reservationId"`
+	CustomerID    string `json:"customerId"`
+}
+
 type HoldSeatInput struct {
 	SessionID  string `json:"sessionId"`
 	SeatID     string `json:"seatId"`

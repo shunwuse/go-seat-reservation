@@ -4,11 +4,17 @@ type Query {
 
 type Mutation {
   holdSeat(input: HoldSeatInput!): Reservation!
+  confirmReservation(input: ConfirmReservationInput!): Reservation!
 }
 
 input HoldSeatInput {
   sessionId: ID!
   seatId: ID!
+  customerId: ID!
+}
+
+input ConfirmReservationInput {
+  reservationId: ID!
   customerId: ID!
 }
 
