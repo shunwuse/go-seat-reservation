@@ -48,6 +48,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", graphql)
+	mux.Handle("/", gateway.BrowserHandler())
 
 	var sockets gateway.BrowserSockets
 	server := &http.Server{Handler: sockets.Track(mux), ReadHeaderTimeout: 5 * time.Second}
