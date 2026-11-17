@@ -2,16 +2,43 @@ package gateway
 
 import (
 	"context"
-	"errors"
 
+	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 	"example.com/seat-reservation/internal/gateway/graph"
 	"example.com/seat-reservation/internal/gateway/graph/model"
+	"github.com/vektah/gqlparser/v2/gqlerror"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func (r *Resolver) Mutation() graph.MutationResolver {
 	return r
 }
 
-func (r *Resolver) HoldSeat(_ context.Context, _ model.HoldSeatInput) (*model.Reservation, error) {
-	return nil, errors.New("hold seat is not implemented")
+func (r *Resolver) HoldSeat(ctx context.Context, input model.HoldSeatInput) (*model.Reservation, error) {
+	response, err := r.reservation.CreateReservation(ctx, &reservationv1.CreateReservationRequest{
+		SessionId: input.SessionID, SeatId: input.SeatID, CustomerId: input.CustomerID,
+	})
+	if err != nil {
+		return nil, mutationError(err, "could not hold the seat", "seat is no longer available")
+	}
+
+	return reservationModel(response.GetReservation())
+}
+
+func mutationError(err error, fallback, conflict string) error {
+	message, code := fallback, "INTERNAL_SERVER_ERROR"
+
+	switch status.Code(err) {
+	case codes.InvalidArgument:
+		message, code = "invalid reservation input", "BAD_USER_INPUT"
+	case codes.NotFound:
+		message, code = "seat, session, or reservation not found", "NOT_FOUND"
+	case codes.FailedPrecondition:
+		message, code = conflict, "CONFLICT"
+	case codes.Unavailable, codes.DeadlineExceeded:
+		message, code = "reservation service temporarily unavailable", "SERVICE_UNAVAILABLE"
+	}
+
+	return &gqlerror.Error{Message: message, Extensions: map[string]any{"code": code}}
 }
