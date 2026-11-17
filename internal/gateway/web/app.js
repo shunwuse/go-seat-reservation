@@ -157,4 +157,11 @@ customer.addEventListener("change", () => {
 refreshButton.addEventListener("click", refresh);
 setInterval(updateCountdowns, 1000);
 refresh();
-connectSeatUpdates(sessionId, refresh, message => { liveStatus.textContent = message; });
+function watchSeatUpdates() {
+  return connectSeatUpdates(sessionId, refresh, message => { liveStatus.textContent = message; });
+}
+let stopUpdates = watchSeatUpdates();
+window.addEventListener("pagehide", () => stopUpdates());
+window.addEventListener("pageshow", event => {
+  if (event.persisted) stopUpdates = watchSeatUpdates();
+});
