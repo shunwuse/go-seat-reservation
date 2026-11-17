@@ -40,6 +40,27 @@ func TestGraphQLHoldSeat(t *testing.T) {
 	assertGraphError(t, h, holdMutation, "CONFLICT", "seat is no longer available")
 }
 
+func TestGraphQLConfirmReservation(t *testing.T) {
+	const query = `mutation {confirmReservation(input:{reservationId:"r1", customerId:"alice"}) {id state}}`
+	calls := 0
+	h := graphHandler(inventoryReader{}, reservationMutator{confirm: func(req *reservationv1.ConfirmReservationRequest) (*reservationv1.ConfirmReservationResponse, error) {
+		calls++
+		if req.GetReservationId() != "r1" || req.GetCustomerId() != "alice" {
+			t.Errorf("unexpected confirmation: %v", req)
+		}
+		if calls == 2 {
+			return nil, status.Error(codes.FailedPrecondition, "private expiry detail")
+		}
+		return &reservationv1.ConfirmReservationResponse{Reservation: sampleReservation(reservationv1.ReservationState_RESERVATION_STATE_CONFIRMED)}, nil
+	}})
+	var out struct{ ConfirmReservation struct{ ID, State string } }
+	graphRequest(t, h, query, &out)
+	if got := out.ConfirmReservation; got.ID != "r1" || got.State != "CONFIRMED" {
+		t.Fatalf("unexpected confirmation: %+v", got)
+	}
+	assertGraphError(t, h, query, "CONFLICT", "the seat hold is no longer valid")
+}
+
 func sampleReservation(state reservationv1.ReservationState) *reservationv1.Reservation {
 	return &reservationv1.Reservation{
 		ReservationId: "r1", SeatId: "A12", State: state,
@@ -70,9 +91,14 @@ func assertGraphError(t *testing.T, h http.Handler, query, code, message string)
 
 type reservationMutator struct {
 	reservationv1.ReservationServiceClient
-	create func(*reservationv1.CreateReservationRequest) (*reservationv1.CreateReservationResponse, error)
+	create  func(*reservationv1.CreateReservationRequest) (*reservationv1.CreateReservationResponse, error)
+	confirm func(*reservationv1.ConfirmReservationRequest) (*reservationv1.ConfirmReservationResponse, error)
 }
 
 func (r reservationMutator) CreateReservation(_ context.Context, req *reservationv1.CreateReservationRequest, _ ...grpc.CallOption) (*reservationv1.CreateReservationResponse, error) {
 	return r.create(req)
+}
+
+func (r reservationMutator) ConfirmReservation(_ context.Context, req *reservationv1.ConfirmReservationRequest, _ ...grpc.CallOption) (*reservationv1.ConfirmReservationResponse, error) {
+	return r.confirm(req)
 }
