@@ -1,0 +1,78 @@
+package gateway_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+const holdMutation = `mutation {holdSeat(input:{sessionId:"demo", seatId:"A12", customerId:"alice"}) {id seatId state expiresAt}}`
+
+func TestGraphQLHoldSeat(t *testing.T) {
+	calls := 0
+	h := graphHandler(inventoryReader{}, reservationMutator{create: func(req *reservationv1.CreateReservationRequest) (*reservationv1.CreateReservationResponse, error) {
+		calls++
+		if req.GetSessionId() != "demo" || req.GetSeatId() != "A12" || req.GetCustomerId() != "alice" {
+			t.Errorf("unexpected hold: %v", req)
+		}
+		if calls == 2 {
+			return nil, status.Error(codes.FailedPrecondition, "private inventory detail")
+		}
+		return &reservationv1.CreateReservationResponse{Reservation: sampleReservation(reservationv1.ReservationState_RESERVATION_STATE_HELD)}, nil
+	}})
+	var out struct {
+		HoldSeat struct{ ID, SeatID, State, ExpiresAt string }
+	}
+	graphRequest(t, h, holdMutation, &out)
+	if got := out.HoldSeat; got.ID != "r1" || got.SeatID != "A12" || got.State != "HELD" || got.ExpiresAt != "2030-01-01T00:05:00Z" {
+		t.Fatalf("unexpected hold: %+v", got)
+	}
+	assertGraphError(t, h, holdMutation, "CONFLICT", "seat is no longer available")
+}
+
+func sampleReservation(state reservationv1.ReservationState) *reservationv1.Reservation {
+	return &reservationv1.Reservation{
+		ReservationId: "r1", SeatId: "A12", State: state,
+		ExpiresAt: timestamppb.New(time.Date(2030, 1, 1, 0, 5, 0, 0, time.UTC)),
+	}
+}
+
+func assertGraphError(t *testing.T, h http.Handler, query, code, message string) {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"query": query})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/graphql", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var out struct {
+		Errors []struct {
+			Message    string
+			Extensions struct{ Code string }
+		}
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Errors) != 1 || out.Errors[0].Extensions.Code != code || out.Errors[0].Message != message {
+		t.Fatalf("GraphQL response %s; want %s: %s", rec.Body, code, message)
+	}
+}
+
+type reservationMutator struct {
+	reservationv1.ReservationServiceClient
+	create func(*reservationv1.CreateReservationRequest) (*reservationv1.CreateReservationResponse, error)
+}
+
+func (r reservationMutator) CreateReservation(_ context.Context, req *reservationv1.CreateReservationRequest, _ ...grpc.CallOption) (*reservationv1.CreateReservationResponse, error) {
+	return r.create(req)
+}
