@@ -1,3 +1,5 @@
+import { connectSeatUpdates } from "./live.mjs";
+
 const sessionId = "demo";
 const seats = document.querySelector("#seats");
 const status = document.querySelector("#status");
@@ -5,6 +7,7 @@ const refreshButton = document.querySelector("#refresh");
 const customer = document.querySelector("#customer");
 const reservations = document.querySelector("#reservations");
 const actionStatus = document.querySelector("#action-status");
+const liveStatus = document.querySelector("#live-status");
 
 const sessionQuery = `query($id: ID!, $customer: ID) {
   session(id: $id, customerId: $customer) {
@@ -154,3 +157,4 @@ customer.addEventListener("change", () => {
 refreshButton.addEventListener("click", refresh);
 setInterval(updateCountdowns, 1000);
 refresh();
+connectSeatUpdates(sessionId, refresh, message => { liveStatus.textContent = message; });
