@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"errors"
 
 	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 	"example.com/seat-reservation/internal/gateway/graph"
@@ -27,8 +26,15 @@ func (r *Resolver) HoldSeat(ctx context.Context, input model.HoldSeatInput) (*mo
 	return reservationModel(response.GetReservation())
 }
 
-func (r *Resolver) ConfirmReservation(_ context.Context, _ model.ConfirmReservationInput) (*model.Reservation, error) {
-	return nil, errors.New("confirm reservation is not implemented")
+func (r *Resolver) ConfirmReservation(ctx context.Context, input model.ConfirmReservationInput) (*model.Reservation, error) {
+	response, err := r.reservation.ConfirmReservation(ctx, &reservationv1.ConfirmReservationRequest{
+		ReservationId: input.ReservationID, CustomerId: input.CustomerID,
+	})
+	if err != nil {
+		return nil, mutationError(err, "could not confirm the reservation", "the seat hold is no longer valid")
+	}
+
+	return reservationModel(response.GetReservation())
 }
 
 func mutationError(err error, fallback, conflict string) error {
