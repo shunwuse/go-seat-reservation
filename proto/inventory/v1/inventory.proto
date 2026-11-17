@@ -10,6 +10,8 @@ service SeatInventoryService {
   rpc ListSeats(ListSeatsRequest) returns (ListSeatsResponse);
   rpc HoldSeat(HoldSeatRequest) returns (HoldSeatResponse);
   rpc ConfirmSeat(ConfirmSeatRequest) returns (ConfirmSeatResponse);
+  // Releasing the same hold again succeeds without affecting a replacement hold.
+  rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
 }
 
 enum SeatState {
@@ -53,3 +55,11 @@ message ConfirmSeatRequest {
 message ConfirmSeatResponse {
   Seat seat = 1;
 }
+
+message ReleaseHoldRequest {
+  string session_id = 1;
+  string seat_id = 2;
+  string hold_id = 3;
+}
+
+message ReleaseHoldResponse {}

@@ -11,12 +11,14 @@ service ReservationService {
   rpc GetReservation(GetReservationRequest) returns (GetReservationResponse);
   rpc ConfirmReservation(ConfirmReservationRequest) returns (ConfirmReservationResponse);
   rpc ListReservations(ListReservationsRequest) returns (ListReservationsResponse);
+  rpc ReleaseReservationHold(ReleaseReservationHoldRequest) returns (ReleaseReservationHoldResponse);
 }
 
 enum ReservationState {
   RESERVATION_STATE_UNSPECIFIED = 0;
   RESERVATION_STATE_HELD = 1;
   RESERVATION_STATE_CONFIRMED = 2;
+  RESERVATION_STATE_RELEASED = 3;
 }
 
 message Reservation {
@@ -63,4 +65,13 @@ message ListReservationsRequest {
 
 message ListReservationsResponse {
   repeated Reservation reservations = 1;
+}
+
+message ReleaseReservationHoldRequest {
+  string reservation_id = 1;
+  string customer_id = 2;
+}
+
+message ReleaseReservationHoldResponse {
+  Reservation reservation = 1;
 }

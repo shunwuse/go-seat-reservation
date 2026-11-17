@@ -19,10 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ReservationService_CreateReservation_FullMethodName  = "/reservation.v1.ReservationService/CreateReservation"
-	ReservationService_GetReservation_FullMethodName     = "/reservation.v1.ReservationService/GetReservation"
-	ReservationService_ConfirmReservation_FullMethodName = "/reservation.v1.ReservationService/ConfirmReservation"
-	ReservationService_ListReservations_FullMethodName   = "/reservation.v1.ReservationService/ListReservations"
+	ReservationService_CreateReservation_FullMethodName      = "/reservation.v1.ReservationService/CreateReservation"
+	ReservationService_GetReservation_FullMethodName         = "/reservation.v1.ReservationService/GetReservation"
+	ReservationService_ConfirmReservation_FullMethodName     = "/reservation.v1.ReservationService/ConfirmReservation"
+	ReservationService_ListReservations_FullMethodName       = "/reservation.v1.ReservationService/ListReservations"
+	ReservationService_ReleaseReservationHold_FullMethodName = "/reservation.v1.ReservationService/ReleaseReservationHold"
 )
 
 // ReservationServiceClient is the client API for ReservationService service.
@@ -33,6 +34,7 @@ type ReservationServiceClient interface {
 	GetReservation(ctx context.Context, in *GetReservationRequest, opts ...grpc.CallOption) (*GetReservationResponse, error)
 	ConfirmReservation(ctx context.Context, in *ConfirmReservationRequest, opts ...grpc.CallOption) (*ConfirmReservationResponse, error)
 	ListReservations(ctx context.Context, in *ListReservationsRequest, opts ...grpc.CallOption) (*ListReservationsResponse, error)
+	ReleaseReservationHold(ctx context.Context, in *ReleaseReservationHoldRequest, opts ...grpc.CallOption) (*ReleaseReservationHoldResponse, error)
 }
 
 type reservationServiceClient struct {
@@ -83,6 +85,16 @@ func (c *reservationServiceClient) ListReservations(ctx context.Context, in *Lis
 	return out, nil
 }
 
+func (c *reservationServiceClient) ReleaseReservationHold(ctx context.Context, in *ReleaseReservationHoldRequest, opts ...grpc.CallOption) (*ReleaseReservationHoldResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReleaseReservationHoldResponse)
+	err := c.cc.Invoke(ctx, ReservationService_ReleaseReservationHold_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ReservationServiceServer is the server API for ReservationService service.
 // All implementations must embed UnimplementedReservationServiceServer
 // for forward compatibility.
@@ -91,6 +103,7 @@ type ReservationServiceServer interface {
 	GetReservation(context.Context, *GetReservationRequest) (*GetReservationResponse, error)
 	ConfirmReservation(context.Context, *ConfirmReservationRequest) (*ConfirmReservationResponse, error)
 	ListReservations(context.Context, *ListReservationsRequest) (*ListReservationsResponse, error)
+	ReleaseReservationHold(context.Context, *ReleaseReservationHoldRequest) (*ReleaseReservationHoldResponse, error)
 	mustEmbedUnimplementedReservationServiceServer()
 }
 
@@ -112,6 +125,9 @@ func (UnimplementedReservationServiceServer) ConfirmReservation(context.Context,
 }
 func (UnimplementedReservationServiceServer) ListReservations(context.Context, *ListReservationsRequest) (*ListReservationsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListReservations not implemented")
+}
+func (UnimplementedReservationServiceServer) ReleaseReservationHold(context.Context, *ReleaseReservationHoldRequest) (*ReleaseReservationHoldResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReleaseReservationHold not implemented")
 }
 func (UnimplementedReservationServiceServer) mustEmbedUnimplementedReservationServiceServer() {}
 func (UnimplementedReservationServiceServer) testEmbeddedByValue()                            {}
@@ -206,6 +222,24 @@ func _ReservationService_ListReservations_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ReservationService_ReleaseReservationHold_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReleaseReservationHoldRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ReservationServiceServer).ReleaseReservationHold(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ReservationService_ReleaseReservationHold_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ReservationServiceServer).ReleaseReservationHold(ctx, req.(*ReleaseReservationHoldRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ReservationService_ServiceDesc is the grpc.ServiceDesc for ReservationService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -228,6 +262,10 @@ var ReservationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListReservations",
 			Handler:    _ReservationService_ListReservations_Handler,
+		},
+		{
+			MethodName: "ReleaseReservationHold",
+			Handler:    _ReservationService_ReleaseReservationHold_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
