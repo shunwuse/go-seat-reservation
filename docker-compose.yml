@@ -1,0 +1,82 @@
+name: go-seat-reservation
+
+services:
+  go-seat-reservation-db:
+    container_name: go-seat-reservation-db
+    image: postgres:15-alpine
+    networks: [go-seat-reservation-backend]
+    environment:
+      POSTGRES_PASSWORD: local_admin
+      INVENTORY_DB_PASSWORD: local_inventory
+      RESERVATION_DB_PASSWORD: local_reservation
+    volumes:
+      - go-seat-reservation-db-data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/010-init.sh:ro
+      - ./db:/opt/project-db:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  go-seat-reservation-inventory:
+    stop_grace_period: 5s
+    container_name: go-seat-reservation-inventory
+    image: go-seat-reservation-inventory:local
+    networks: [go-seat-reservation-backend]
+    build:
+      context: .
+      args: { SERVICE: inventory }
+    command: ["-listen-addr", ":50051"]
+    environment:
+      INVENTORY_DSN: "postgres://inventory:local_inventory@go-seat-reservation-db:5432/inventory_db?sslmode=disable"
+    depends_on:
+      go-seat-reservation-db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/checkport", "127.0.0.1:50051"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  go-seat-reservation-bookings:
+    stop_grace_period: 5s
+    container_name: go-seat-reservation-bookings
+    image: go-seat-reservation-bookings:local
+    networks: [go-seat-reservation-backend]
+    build:
+      context: .
+      args: { SERVICE: reservation }
+    command: ["-listen-addr", ":50052", "-inventory-addr", "go-seat-reservation-inventory:50051"]
+    environment:
+      RESERVATION_DSN: "postgres://reservation:local_reservation@go-seat-reservation-db:5432/reservation_db?sslmode=disable"
+    depends_on:
+      go-seat-reservation-db: { condition: service_healthy }
+      go-seat-reservation-inventory: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/checkport", "127.0.0.1:50052"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  go-seat-reservation-gateway:
+    stop_grace_period: 5s
+    container_name: go-seat-reservation-gateway
+    image: go-seat-reservation-gateway:local
+    networks: [go-seat-reservation-backend]
+    build:
+      context: .
+      args: { SERVICE: gateway }
+    command: ["-listen-addr", ":8080", "-inventory-addr", "go-seat-reservation-inventory:50051", "-reservation-addr", "go-seat-reservation-bookings:50052"]
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      go-seat-reservation-inventory: { condition: service_healthy }
+      go-seat-reservation-bookings: { condition: service_healthy }
+
+volumes:
+  go-seat-reservation-db-data:
+    name: go-seat-reservation-db-data
+
+networks:
+  go-seat-reservation-backend:
+    name: go-seat-reservation-backend

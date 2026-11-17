@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -16,6 +17,9 @@ import (
 )
 
 func main() {
+	listenAddr := flag.String("listen-addr", "127.0.0.1:50051", "inventory gRPC listen address")
+	flag.Parse()
+
 	shutdown, stopSignals := lifecycle.ShutdownSignal()
 	defer stopSignals()
 
@@ -42,7 +46,7 @@ func main() {
 		}
 	}
 
-	listener, err := net.Listen("tcp", "127.0.0.1:50051")
+	listener, err := net.Listen("tcp", *listenAddr)
 	if err != nil {
 		log.Fatal(err)
 	}
