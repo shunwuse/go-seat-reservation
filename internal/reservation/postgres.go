@@ -3,9 +3,9 @@ package reservation
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	"example.com/seat-reservation/internal/requestlog"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -148,7 +148,7 @@ func storageError(ctx context.Context, err error) error {
 		return status.FromContextError(err).Err()
 	}
 
-	slog.ErrorContext(ctx, "reservation storage error", "error", err)
+	requestlog.DatabaseError(ctx, "reservation storage error", err)
 
 	return status.Error(codes.Unavailable, "reservation storage unavailable")
 }

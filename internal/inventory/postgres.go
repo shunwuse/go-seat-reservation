@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
+	"example.com/seat-reservation/internal/requestlog"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc/codes"
@@ -109,7 +109,7 @@ func (p *postgresStore) withSessionLock(ctx context.Context, lockQuery string, a
 		return status.FromContextError(err).Err()
 	}
 
-	slog.ErrorContext(ctx, "inventory storage error", "error", err)
+	requestlog.DatabaseError(ctx, "inventory storage error", err)
 
 	return status.Error(codes.Unavailable, "inventory storage unavailable")
 }
