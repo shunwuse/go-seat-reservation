@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { on } from "node:events";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 const base = process.env.E2E_GATEWAY_URL;
 const hold = `mutation($input: HoldSeatInput!) { holdSeat(input: $input) { id seatId state } }`;
 const confirm = `mutation($input: ConfirmReservationInput!) { confirmReservation(input: $input) { id state } }`;
 const release = `mutation($input: ReleaseHoldInput!) { releaseHold(input: $input) { id state } }`;
-const query = `query($customer: ID) {
-  session(id: "demo", customerId: $customer) {
+const query = `query($session: ID!, $customer: ID) {
+  session(id: $session, customerId: $customer) {
     seats { id state }
     reservations { id seatId state }
   }
@@ -24,19 +25,22 @@ async function graphQL(document, variables = {}) {
   return response.json();
 }
 
-async function snapshot(customer) {
-  const result = await graphQL(query, { customer });
+async function snapshot(customer, session = "demo") {
+  const result = await graphQL(query, { customer, session });
   assert.equal(result.errors, undefined, JSON.stringify(result.errors));
   return result.data.session;
 }
 
-function observer(t) {
-  const address = new URL("/ws?sessionId=demo", base);
+function observer(t, sessionId = "demo") {
+  const address = new URL("/ws", base);
+  address.searchParams.set("sessionId", sessionId);
   address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(address);
   const messages = on(socket, "message", { close: ["close"], signal: AbortSignal.timeout(15_000) });
   // Fail a wait instead of silently waiting for a transport that never opened.
   socket.addEventListener("error", () => socket.close());
+  let received = 0;
+  socket.addEventListener("message", () => { received++; });
   const close = () => {
     void messages.return();
     socket.close();
@@ -45,13 +49,14 @@ function observer(t) {
 
   return {
     close,
+    count: () => received,
     async sees(seatID, state) {
       while (true) {
         const next = await messages.next();
         assert.equal(next.done, false, `socket closed before ${seatID} became ${state}`);
         const [event] = next.value;
         if (JSON.parse(event.data).type !== "seatMapChanged") continue;
-        const map = await snapshot();
+        const map = await snapshot(undefined, sessionId);
         if (map.seats.find(seat => seat.id === seatID)?.state === state) return;
       }
     },
@@ -129,4 +134,52 @@ test("releasing a hold notifies observers without touching a replacement", {
   assert.equal(booked.errors, undefined, JSON.stringify(booked.errors));
   assert.equal(booked.data.confirmReservation.state, "CONFIRMED");
   await watcher.sees(seatId, "BOOKED");
+});
+
+test("the same seat and customer are isolated across sessions", {
+  skip: !base && "set E2E_GATEWAY_URL to a fresh demo stack", timeout: 25_000,
+}, async t => {
+  const catalog = await graphQL(`{ sessions { id name } }`);
+  assert.deepEqual(catalog.data?.sessions, [{ id: "demo", name: "Matinee" }, { id: "evening", name: "Evening" }]);
+
+  const customerId = "e2e-session-customer";
+  const seatId = "B12";
+  const matinee = observer(t, "demo");
+  const evening = observer(t, "evening");
+  await Promise.all([matinee.sees(seatId, "AVAILABLE"), evening.sees(seatId, "AVAILABLE")]);
+
+  const eveningBefore = evening.count();
+  const first = await graphQL(hold, { input: { sessionId: "demo", seatId, customerId } });
+  assert.equal(first.errors, undefined, JSON.stringify(first.errors));
+  await matinee.sees(seatId, "HELD");
+  await delay(1200);
+  assert.equal(evening.count(), eveningBefore, "matinee hold notified evening clients");
+
+  const untouched = await snapshot(customerId, "evening");
+  assert.equal(untouched.seats.find(seat => seat.id === seatId)?.state, "AVAILABLE");
+  assert.deepEqual(untouched.reservations, []);
+
+  const second = await graphQL(hold, { input: { sessionId: "evening", seatId, customerId } });
+  assert.equal(second.errors, undefined, JSON.stringify(second.errors));
+  await evening.sees(seatId, "HELD");
+  const firstID = first.data.holdSeat.id;
+  const secondID = second.data.holdSeat.id;
+  assert.notEqual(firstID, secondID);
+
+  const released = await graphQL(release, { input: { reservationId: firstID, customerId } });
+  assert.equal(released.errors, undefined, JSON.stringify(released.errors));
+  await matinee.sees(seatId, "AVAILABLE");
+
+  const matineeBefore = matinee.count();
+  const confirmed = await graphQL(confirm, { input: { reservationId: secondID, customerId } });
+  assert.equal(confirmed.errors, undefined, JSON.stringify(confirmed.errors));
+  await evening.sees(seatId, "BOOKED");
+  await delay(1200);
+  assert.equal(matinee.count(), matineeBefore, "evening confirmation notified matinee clients");
+
+  const [firstView, secondView] = await Promise.all([snapshot(customerId, "demo"), snapshot(customerId, "evening")]);
+  assert.equal(firstView.seats.find(seat => seat.id === seatId)?.state, "AVAILABLE");
+  assert.equal(secondView.seats.find(seat => seat.id === seatId)?.state, "BOOKED");
+  assert.deepEqual(firstView.reservations, [{ id: firstID, seatId, state: "RELEASED" }]);
+  assert.deepEqual(secondView.reservations, [{ id: secondID, seatId, state: "CONFIRMED" }]);
 });
