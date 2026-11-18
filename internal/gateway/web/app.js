@@ -21,6 +21,9 @@ const holdMutation = `mutation($input: HoldSeatInput!) {
 const confirmMutation = `mutation($input: ConfirmReservationInput!) {
   confirmReservation(input: $input) { seatId }
 }`;
+const releaseMutation = `mutation($input: ReleaseHoldInput!) {
+  releaseHold(input: $input) { seatId }
+}`;
 
 customer.value = sessionStorage.getItem("customerId") ||
   "guest-" + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
@@ -76,26 +79,38 @@ function renderReservations(records) {
     row.append(detail);
     if (record.state === "HELD") {
       detail.dataset.expiresAt = record.expiresAt;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.dataset.confirm = "";
-      button.textContent = "Confirm";
-      button.setAttribute("aria-label", "Confirm seat " + record.seatId);
-      button.addEventListener("click", () => confirmReservation(record.id));
-      row.append(button);
+      row.append(
+        holdAction("Confirm", "Confirm seat " + record.seatId, () => confirmReservation(record.id)),
+        holdAction("Release Hold", "Release hold for seat " + record.seatId, () => releaseHold(record.id)),
+      );
     } else {
       detail.textContent = record.state.toLowerCase();
     }
+
     return row;
   }));
   updateCountdowns();
+}
+
+function holdAction(label, accessibleLabel, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.holdAction = "";
+  button.textContent = label;
+  button.setAttribute("aria-label", accessibleLabel);
+  button.addEventListener("click", onClick);
+
+  return button;
 }
 
 function updateCountdowns() {
   for (const item of reservations.querySelectorAll("[data-expires-at]")) {
     const seconds = Math.max(0, Math.ceil((Date.parse(item.dataset.expiresAt) - Date.now()) / 1000));
     item.textContent = seconds ? `held · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "hold expired";
-    item.parentElement.querySelector("[data-confirm]").disabled = !seconds;
+
+    for (const button of item.parentElement.querySelectorAll("[data-hold-action]")) {
+      button.disabled = !seconds;
+    }
   }
 }
 
@@ -110,6 +125,14 @@ function confirmReservation(reservationId) {
   return performAction("Confirming the reservation…", async customerId => {
     const data = await graphQL(confirmMutation, { input: { reservationId, customerId } });
     return "Confirmed " + data.confirmReservation.seatId + ".";
+  });
+}
+
+function releaseHold(reservationId) {
+  return performAction("Releasing the hold…", async customerId => {
+    const data = await graphQL(releaseMutation, { input: { reservationId, customerId } });
+
+    return "Released " + data.releaseHold.seatId + ".";
   });
 }
 
