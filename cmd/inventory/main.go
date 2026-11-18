@@ -14,6 +14,7 @@ import (
 	"example.com/seat-reservation/internal/inventory"
 	"example.com/seat-reservation/internal/lifecycle"
 	"example.com/seat-reservation/internal/requestlog"
+	"example.com/seat-reservation/internal/sessioncatalog"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 )
@@ -28,27 +29,22 @@ func main() {
 	logger := requestlog.NewLogger(os.Stdout, "inventory")
 	slog.SetDefault(logger)
 
-	const sessionID = "demo"
-
-	seatIDs := demoSeatIDs()
-
-	var service *inventory.Server
-	if dsn := os.Getenv("INVENTORY_DSN"); dsn == "" {
-		service = inventory.NewServer(sessionID, seatIDs)
-	} else {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		pool, err := pgxpool.New(ctx, dsn)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	var pool *pgxpool.Pool
+	if dsn := os.Getenv("INVENTORY_DSN"); dsn != "" {
+		var err error
+		pool, err = pgxpool.New(ctx, dsn)
 		if err != nil {
 			cancel()
 			log.Fatal("invalid INVENTORY_DSN")
 		}
 		defer pool.Close()
+	}
 
-		service, err = inventory.NewPostgresServer(ctx, pool, sessionID, seatIDs)
-		cancel()
-		if err != nil {
-			log.Fatalf("initialize inventory storage: %v", err)
-		}
+	service, err := openInventory(ctx, pool)
+	cancel()
+	if err != nil {
+		log.Fatalf("initialize inventory storage: %v", err)
 	}
 
 	listener, err := net.Listen("tcp", *listenAddr)
@@ -65,6 +61,28 @@ func main() {
 	if err := lifecycle.ServeGRPC(shutdown, server, listener, lifecycle.DrainTimeout); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func openInventory(ctx context.Context, pool *pgxpool.Pool) (*inventory.SessionServer, error) {
+	catalog := sessioncatalog.All()
+	seatIDs := demoSeatIDs()
+	sessions := make([]*inventory.Server, 0, len(catalog))
+
+	for _, entry := range catalog {
+		if pool == nil {
+			sessions = append(sessions, inventory.NewServer(entry.ID, seatIDs))
+			continue
+		}
+
+		session, err := inventory.NewPostgresServer(ctx, pool, entry.ID, seatIDs)
+		if err != nil {
+			return nil, fmt.Errorf("initialize session %s: %w", entry.ID, err)
+		}
+
+		sessions = append(sessions, session)
+	}
+
+	return inventory.NewSessionServer(sessions...), nil
 }
 
 func demoSeatIDs() []string {
