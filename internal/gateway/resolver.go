@@ -27,6 +27,10 @@ func (r *Resolver) Query() graph.QueryResolver {
 	return r
 }
 
+func (r *Resolver) Sessions(_ context.Context) ([]*model.SessionSummary, error) {
+	return nil, errors.New("session listing is not wired")
+}
+
 func (r *Resolver) Session(ctx context.Context, id string, customerID *string) (*model.Session, error) {
 	response, err := r.inventory.ListSeats(ctx, &inventoryv1.ListSeatsRequest{SessionId: id})
 	if err != nil {

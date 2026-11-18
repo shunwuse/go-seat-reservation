@@ -51,6 +51,11 @@ type Session struct {
 	Reservations []*Reservation `json:"reservations,omitempty"`
 }
 
+type SessionSummary struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type ReservationState string
 
 const (

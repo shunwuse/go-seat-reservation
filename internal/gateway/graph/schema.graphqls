@@ -1,5 +1,11 @@
 type Query {
+  sessions: [SessionSummary!]!
   session(id: ID!, customerId: ID): Session!
+}
+
+type SessionSummary {
+  id: ID!
+  name: String!
 }
 
 type Mutation {
