@@ -15,6 +15,7 @@ import (
 	"example.com/seat-reservation/internal/gateway"
 	"example.com/seat-reservation/internal/lifecycle"
 	"example.com/seat-reservation/internal/requestlog"
+	"example.com/seat-reservation/internal/sessioncatalog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -55,7 +56,12 @@ func main() {
 		reservationv1.NewReservationServiceClient(reservationConn),
 	)
 
-	updates := gateway.NewSeatUpdates("demo")
+	catalog := sessioncatalog.All()
+	sessionIDs := make([]string, 0, len(catalog))
+	for _, session := range catalog {
+		sessionIDs = append(sessionIDs, session.ID)
+	}
+	updates := gateway.NewSessionUpdates(sessionIDs...)
 
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger))
@@ -73,7 +79,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	go gateway.PollSeatUpdates(ctx, inventoryClient, updates)
+	updates.StartPolling(ctx, inventoryClient)
 
 	log.Printf("gateway HTTP server listening on %s", listener.Addr())
 
