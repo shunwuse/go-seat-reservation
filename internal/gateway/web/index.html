@@ -9,11 +9,16 @@
 </head>
 <body>
   <main>
-    <p class="eyebrow">DEMO SESSION <span aria-hidden="true">·</span> <span id="live-status" role="status">Live updates offline</span></p>
+    <p class="eyebrow">DEMO SESSIONS <span aria-hidden="true">·</span> <span id="live-status" role="status">Live updates offline</span></p>
     <h1>Choose a seat</h1>
-    <label class="customer">Demo customer ID
-      <input id="customer" type="text" autocomplete="off" spellcheck="false">
-    </label>
+    <div class="controls">
+      <label class="control">Session
+        <select id="session" disabled></select>
+      </label>
+      <label class="control">Demo customer ID
+        <input id="customer" type="text" autocomplete="off" spellcheck="false">
+      </label>
+    </div>
     <section aria-labelledby="seat-title">
       <div class="section-heading">
         <h2 id="seat-title">Seat map</h2>

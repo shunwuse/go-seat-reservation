@@ -1,6 +1,6 @@
 import { connectSeatUpdates } from "./live.mjs";
 
-const sessionId = "demo";
+const sessionSelect = document.querySelector("#session");
 const seats = document.querySelector("#seats");
 const status = document.querySelector("#status");
 const refreshButton = document.querySelector("#refresh");
@@ -9,6 +9,7 @@ const reservations = document.querySelector("#reservations");
 const actionStatus = document.querySelector("#action-status");
 const liveStatus = document.querySelector("#live-status");
 
+const catalogQuery = `query { sessions { id name } }`;
 const sessionQuery = `query($id: ID!, $customer: ID) {
   session(id: $id, customerId: $customer) {
     seats { id state }
@@ -28,8 +29,11 @@ const releaseMutation = `mutation($input: ReleaseHoldInput!) {
 customer.value = sessionStorage.getItem("customerId") ||
   "guest-" + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 
+let sessionId = "";
 let revision = 0;
+let viewVersion = 0;
 let acting = false;
+let stopUpdates;
 
 async function graphQL(query, variables) {
   const response = await fetch("/graphql", {
@@ -115,7 +119,7 @@ function updateCountdowns() {
 }
 
 function holdSeat(seatId) {
-  return performAction("Holding " + seatId + "…", async customerId => {
+  return performAction("Holding " + seatId + "…", async (customerId, sessionId) => {
     const data = await graphQL(holdMutation, { input: { sessionId, seatId, customerId } });
     return "Held " + data.holdSeat.seatId + ".";
   });
@@ -138,17 +142,19 @@ function releaseHold(reservationId) {
 
 async function performAction(pending, action) {
   const customerId = customer.value.trim();
-  if (acting || !customerId) {
+  if (acting || !sessionId || !customerId) {
     if (!customerId) actionStatus.textContent = "Enter a demo customer ID first.";
     return;
   }
+
+  const view = viewVersion;
   acting = true;
   actionStatus.textContent = pending;
   try {
-    const message = await action(customerId);
-    if (customerId === customer.value.trim()) actionStatus.textContent = message;
+    const message = await action(customerId, sessionId);
+    if (view === viewVersion && customerId === customer.value.trim()) actionStatus.textContent = message;
   } catch (error) {
-    if (customerId === customer.value.trim()) actionStatus.textContent = error.message;
+    if (view === viewVersion && customerId === customer.value.trim()) actionStatus.textContent = error.message;
   } finally {
     acting = false;
     refresh();
@@ -156,6 +162,8 @@ async function performAction(pending, action) {
 }
 
 async function refresh() {
+  if (!sessionId) return;
+
   const current = ++revision;
   refreshButton.disabled = true;
   try {
@@ -171,20 +179,55 @@ async function refresh() {
   }
 }
 
+function watchSeatUpdates() {
+  stopUpdates?.();
+  stopUpdates = connectSeatUpdates(sessionId, refresh, message => { liveStatus.textContent = message; });
+}
+
+function selectSession(id) {
+  if (id === sessionId) return;
+
+  sessionId = id;
+  viewVersion++;
+  sessionSelect.value = id;
+  sessionStorage.setItem("sessionId", id);
+  seats.replaceChildren();
+  reservations.replaceChildren();
+  actionStatus.textContent = "";
+  status.textContent = "Loading seats…";
+
+  watchSeatUpdates();
+  refresh();
+}
+
+async function loadSessions() {
+  refreshButton.disabled = true;
+  try {
+    const { sessions } = await graphQL(catalogQuery);
+    if (sessions.length === 0) throw new Error("No sessions available.");
+
+    sessionSelect.replaceChildren(...sessions.map(({ id, name }) => new Option(name, id)));
+    const saved = sessionStorage.getItem("sessionId");
+    selectSession(sessions.find(({ id }) => id === saved)?.id || sessions[0].id);
+    sessionSelect.disabled = false;
+  } catch (error) {
+    status.textContent = error.message;
+    refreshButton.disabled = false;
+  }
+}
+
+sessionSelect.addEventListener("change", () => selectSession(sessionSelect.value));
 customer.addEventListener("change", () => {
+  viewVersion++;
   sessionStorage.setItem("customerId", customer.value.trim());
   reservations.replaceChildren();
   actionStatus.textContent = "";
   refresh();
 });
-refreshButton.addEventListener("click", refresh);
+refreshButton.addEventListener("click", () => sessionId ? refresh() : loadSessions());
 setInterval(updateCountdowns, 1000);
-refresh();
-function watchSeatUpdates() {
-  return connectSeatUpdates(sessionId, refresh, message => { liveStatus.textContent = message; });
-}
-let stopUpdates = watchSeatUpdates();
-window.addEventListener("pagehide", () => stopUpdates());
+window.addEventListener("pagehide", () => stopUpdates?.());
 window.addEventListener("pageshow", event => {
-  if (event.persisted) stopUpdates = watchSeatUpdates();
+  if (event.persisted && sessionId) watchSeatUpdates();
 });
+loadSessions();
