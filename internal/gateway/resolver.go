@@ -8,6 +8,7 @@ import (
 	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 	"example.com/seat-reservation/internal/gateway/graph"
 	"example.com/seat-reservation/internal/gateway/graph/model"
+	"example.com/seat-reservation/internal/sessioncatalog"
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 	"google.golang.org/grpc/codes"
@@ -28,7 +29,13 @@ func (r *Resolver) Query() graph.QueryResolver {
 }
 
 func (r *Resolver) Sessions(_ context.Context) ([]*model.SessionSummary, error) {
-	return nil, errors.New("session listing is not wired")
+	catalog := sessioncatalog.All()
+	sessions := make([]*model.SessionSummary, 0, len(catalog))
+	for _, entry := range catalog {
+		sessions = append(sessions, &model.SessionSummary{ID: entry.ID, Name: entry.Name})
+	}
+
+	return sessions, nil
 }
 
 func (r *Resolver) Session(ctx context.Context, id string, customerID *string) (*model.Session, error) {
