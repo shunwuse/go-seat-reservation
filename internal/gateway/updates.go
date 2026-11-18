@@ -3,9 +3,9 @@ package gateway
 import (
 	"context"
 	"net/http"
-	"sync"
 	"time"
 
+	"example.com/seat-reservation/internal/invalidation"
 	"github.com/coder/websocket"
 )
 
@@ -14,38 +14,19 @@ const seatMapChanged = `{"type":"seatMapChanged"}`
 // SeatUpdates broadcasts undurable invalidations for one session.
 type SeatUpdates struct {
 	sessionID string
-	mu        sync.Mutex
-	listeners map[chan struct{}]struct{}
+	changes   invalidation.Hub
 }
 
 func NewSeatUpdates(sessionID string) *SeatUpdates {
-	return &SeatUpdates{sessionID: sessionID, listeners: make(map[chan struct{}]struct{})}
+	return &SeatUpdates{sessionID: sessionID}
 }
 
 func (h *SeatUpdates) Notify() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	for updates := range h.listeners {
-		// One pending invalidation suffices: each client fetches the current map.
-		select {
-		case updates <- struct{}{}:
-		default:
-		}
-	}
+	h.changes.Notify()
 }
 
-func (h *SeatUpdates) subscribe() (chan struct{}, func()) {
-	updates := make(chan struct{}, 1)
-	h.mu.Lock()
-	h.listeners[updates] = struct{}{}
-	h.mu.Unlock()
-
-	return updates, func() {
-		h.mu.Lock()
-		delete(h.listeners, updates)
-		h.mu.Unlock()
-	}
+func (h *SeatUpdates) subscribe() (<-chan struct{}, func()) {
+	return h.changes.Subscribe()
 }
 
 func (h *SeatUpdates) ServeHTTP(w http.ResponseWriter, r *http.Request) {
