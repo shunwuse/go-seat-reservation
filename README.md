@@ -14,7 +14,7 @@ A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and
 ## v1 Scope
 
 - One event session and one seeded seat map.
-- View available, held, and booked seats. Hold an available seat for a limited time, confirm it before expiry, or let it return to the seat map when the hold expires.
+- View available, held, and booked seats. Hold an available seat for a limited time, then confirm it or release it before expiry. Unconfirmed holds also expire automatically; confirmed reservations cannot be released.
 - Show the current user's reservations and hold countdown. The server, not the browser countdown, decides when a hold expires.
 - Push seat-map changes to other browsers in the same session. After reconnecting, refresh the map even if some notifications were missed.
 
@@ -94,7 +94,7 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 - `go run github.com/99designs/gqlgen@v0.17.95 generate`: regenerate GraphQL code after a schema change.
 - `go test -race ./...`: run the Go tests. Set `INVENTORY_TEST_DSN` and/or `RESERVATION_TEST_DSN` to include PostgreSQL integration tests; those accounts need permission to create their own temporary schemas.
 - `node --test tests/browser/live.test.mjs`: exercise the reconnect backoff and snapshot refresh.
-- `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This books A12 and holds A11. The end-to-end test needs Node 22 or later.
+- `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This books A12 and A13 and holds A11. The end-to-end test needs Node 22 or later.
 
 ## Acceptance Criteria
 
