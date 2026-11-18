@@ -19,10 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SeatInventoryService_ListSeats_FullMethodName   = "/inventory.v1.SeatInventoryService/ListSeats"
-	SeatInventoryService_HoldSeat_FullMethodName    = "/inventory.v1.SeatInventoryService/HoldSeat"
-	SeatInventoryService_ConfirmSeat_FullMethodName = "/inventory.v1.SeatInventoryService/ConfirmSeat"
-	SeatInventoryService_ReleaseHold_FullMethodName = "/inventory.v1.SeatInventoryService/ReleaseHold"
+	SeatInventoryService_ListSeats_FullMethodName        = "/inventory.v1.SeatInventoryService/ListSeats"
+	SeatInventoryService_HoldSeat_FullMethodName         = "/inventory.v1.SeatInventoryService/HoldSeat"
+	SeatInventoryService_ConfirmSeat_FullMethodName      = "/inventory.v1.SeatInventoryService/ConfirmSeat"
+	SeatInventoryService_ReleaseHold_FullMethodName      = "/inventory.v1.SeatInventoryService/ReleaseHold"
+	SeatInventoryService_WatchSeatChanges_FullMethodName = "/inventory.v1.SeatInventoryService/WatchSeatChanges"
 )
 
 // SeatInventoryServiceClient is the client API for SeatInventoryService service.
@@ -34,6 +35,8 @@ type SeatInventoryServiceClient interface {
 	ConfirmSeat(ctx context.Context, in *ConfirmSeatRequest, opts ...grpc.CallOption) (*ConfirmSeatResponse, error)
 	// Releasing the same hold again succeeds without affecting a replacement hold.
 	ReleaseHold(ctx context.Context, in *ReleaseHoldRequest, opts ...grpc.CallOption) (*ReleaseHoldResponse, error)
+	// The first notification and all subsequent ones invalidate the session snapshot.
+	WatchSeatChanges(ctx context.Context, in *WatchSeatChangesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchSeatChangesResponse], error)
 }
 
 type seatInventoryServiceClient struct {
@@ -84,6 +87,25 @@ func (c *seatInventoryServiceClient) ReleaseHold(ctx context.Context, in *Releas
 	return out, nil
 }
 
+func (c *seatInventoryServiceClient) WatchSeatChanges(ctx context.Context, in *WatchSeatChangesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchSeatChangesResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &SeatInventoryService_ServiceDesc.Streams[0], SeatInventoryService_WatchSeatChanges_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchSeatChangesRequest, WatchSeatChangesResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type SeatInventoryService_WatchSeatChangesClient = grpc.ServerStreamingClient[WatchSeatChangesResponse]
+
 // SeatInventoryServiceServer is the server API for SeatInventoryService service.
 // All implementations must embed UnimplementedSeatInventoryServiceServer
 // for forward compatibility.
@@ -93,6 +115,8 @@ type SeatInventoryServiceServer interface {
 	ConfirmSeat(context.Context, *ConfirmSeatRequest) (*ConfirmSeatResponse, error)
 	// Releasing the same hold again succeeds without affecting a replacement hold.
 	ReleaseHold(context.Context, *ReleaseHoldRequest) (*ReleaseHoldResponse, error)
+	// The first notification and all subsequent ones invalidate the session snapshot.
+	WatchSeatChanges(*WatchSeatChangesRequest, grpc.ServerStreamingServer[WatchSeatChangesResponse]) error
 	mustEmbedUnimplementedSeatInventoryServiceServer()
 }
 
@@ -114,6 +138,9 @@ func (UnimplementedSeatInventoryServiceServer) ConfirmSeat(context.Context, *Con
 }
 func (UnimplementedSeatInventoryServiceServer) ReleaseHold(context.Context, *ReleaseHoldRequest) (*ReleaseHoldResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReleaseHold not implemented")
+}
+func (UnimplementedSeatInventoryServiceServer) WatchSeatChanges(*WatchSeatChangesRequest, grpc.ServerStreamingServer[WatchSeatChangesResponse]) error {
+	return status.Error(codes.Unimplemented, "method WatchSeatChanges not implemented")
 }
 func (UnimplementedSeatInventoryServiceServer) mustEmbedUnimplementedSeatInventoryServiceServer() {}
 func (UnimplementedSeatInventoryServiceServer) testEmbeddedByValue()                              {}
@@ -208,6 +235,17 @@ func _SeatInventoryService_ReleaseHold_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SeatInventoryService_WatchSeatChanges_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchSeatChangesRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(SeatInventoryServiceServer).WatchSeatChanges(m, &grpc.GenericServerStream[WatchSeatChangesRequest, WatchSeatChangesResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type SeatInventoryService_WatchSeatChangesServer = grpc.ServerStreamingServer[WatchSeatChangesResponse]
+
 // SeatInventoryService_ServiceDesc is the grpc.ServiceDesc for SeatInventoryService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -232,6 +270,12 @@ var SeatInventoryService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _SeatInventoryService_ReleaseHold_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "WatchSeatChanges",
+			Handler:       _SeatInventoryService_WatchSeatChanges_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "inventory/v1/inventory.proto",
 }

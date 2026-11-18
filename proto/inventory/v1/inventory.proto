@@ -12,6 +12,8 @@ service SeatInventoryService {
   rpc ConfirmSeat(ConfirmSeatRequest) returns (ConfirmSeatResponse);
   // Releasing the same hold again succeeds without affecting a replacement hold.
   rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
+  // The first notification and all subsequent ones invalidate the session snapshot.
+  rpc WatchSeatChanges(WatchSeatChangesRequest) returns (stream WatchSeatChangesResponse);
 }
 
 enum SeatState {
@@ -63,3 +65,9 @@ message ReleaseHoldRequest {
 }
 
 message ReleaseHoldResponse {}
+
+message WatchSeatChangesRequest {
+  string session_id = 1;
+}
+
+message WatchSeatChangesResponse {}
