@@ -4,17 +4,17 @@ import (
 	"context"
 	"flag"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
 	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 	"example.com/seat-reservation/internal/gateway"
-	"example.com/seat-reservation/internal/gateway/graph"
 	"example.com/seat-reservation/internal/lifecycle"
-	"github.com/99designs/gqlgen/graphql/handler"
-	"github.com/99designs/gqlgen/graphql/handler/transport"
+	"example.com/seat-reservation/internal/requestlog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -28,13 +28,22 @@ func main() {
 	shutdown, stopSignals := lifecycle.ShutdownSignal()
 	defer stopSignals()
 
-	inventoryConn, err := grpc.NewClient(*inventoryAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	logger := requestlog.NewLogger(os.Stdout, "gateway")
+	slog.SetDefault(logger)
+
+	inventoryConn, err := grpc.NewClient(*inventoryAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(requestlog.UnaryClient),
+	)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer inventoryConn.Close()
 
-	reservationConn, err := grpc.NewClient(*reservationAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	reservationConn, err := grpc.NewClient(*reservationAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(requestlog.UnaryClient),
+	)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -45,13 +54,11 @@ func main() {
 		inventoryClient,
 		reservationv1.NewReservationServiceClient(reservationConn),
 	)
-	graphql := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: resolver}))
-	graphql.AddTransport(transport.POST{})
 
 	updates := gateway.NewSeatUpdates("demo")
 
 	mux := http.NewServeMux()
-	mux.Handle("/graphql", graphql)
+	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger))
 	mux.Handle("/ws", updates)
 	mux.Handle("/", gateway.BrowserHandler())
 

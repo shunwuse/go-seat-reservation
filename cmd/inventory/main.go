@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"log/slog"
 	"net"
 	"os"
 	"time"
@@ -12,6 +13,7 @@ import (
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
 	"example.com/seat-reservation/internal/inventory"
 	"example.com/seat-reservation/internal/lifecycle"
+	"example.com/seat-reservation/internal/requestlog"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 )
@@ -22,6 +24,9 @@ func main() {
 
 	shutdown, stopSignals := lifecycle.ShutdownSignal()
 	defer stopSignals()
+
+	logger := requestlog.NewLogger(os.Stdout, "inventory")
+	slog.SetDefault(logger)
 
 	const sessionID = "demo"
 
@@ -51,7 +56,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	server := grpc.NewServer(grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)))
+	server := grpc.NewServer(grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)), grpc.UnaryInterceptor(requestlog.UnaryServer(
+		logger, inventoryv1.SeatInventoryService_ListSeats_FullMethodName,
+	)))
 	inventoryv1.RegisterSeatInventoryServiceServer(server, service)
 
 	log.Printf("inventory gRPC server listening on %s", listener.Addr())

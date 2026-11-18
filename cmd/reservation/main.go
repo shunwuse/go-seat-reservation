@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"log"
+	"log/slog"
 	"net"
 	"os"
 	"time"
@@ -11,6 +12,7 @@ import (
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
 	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 	"example.com/seat-reservation/internal/lifecycle"
+	"example.com/seat-reservation/internal/requestlog"
 	"example.com/seat-reservation/internal/reservation"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
@@ -25,7 +27,13 @@ func main() {
 	shutdown, stopSignals := lifecycle.ShutdownSignal()
 	defer stopSignals()
 
-	conn, err := grpc.NewClient(*inventoryAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	logger := requestlog.NewLogger(os.Stdout, "reservation")
+	slog.SetDefault(logger)
+
+	conn, err := grpc.NewClient(*inventoryAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(requestlog.UnaryClient),
+	)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -65,7 +73,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	server := grpc.NewServer(grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)))
+	server := grpc.NewServer(grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)), grpc.UnaryInterceptor(requestlog.UnaryServer(logger)))
 	reservationv1.RegisterReservationServiceServer(server, service)
 
 	log.Printf("reservation gRPC server listening on %s", listener.Addr())
