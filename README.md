@@ -13,7 +13,7 @@ A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and
 
 ## v1 Scope
 
-- One event session and one seeded seat map.
+- Two fixed sessions (Matinee and Evening), each with its own seeded seat map and reservations.
 - View available, held, and booked seats. Hold an available seat for a limited time, then confirm it or release it before expiry. Unconfirmed holds also expire automatically; confirmed reservations cannot be released.
 - Show the current user's reservations and hold countdown. The server, not the browser countdown, decides when a hold expires.
 - Push seat-map changes to other browsers in the same session. After reconnecting, refresh the map even if some notifications were missed.
@@ -49,7 +49,7 @@ flowchart LR
 
 1. **Read:** The gateway gets the seat map from Inventory. It calls Reservation only when the query both supplies a customer ID and selects `reservations`.
 2. **Hold or confirm:** Reservation records a hold intent before calling Inventory and uses that ID for any retry. Inventory atomically updates the seat and records the outcome. Reservation finishes successful intents in its own database. When it starts in database mode, it makes one bounded recovery pass over incomplete intents; if Inventory is unavailable, those intents remain for a later restart. A new client mutation is not an idempotent replay of a previous mutation.
-3. **Notify and resync:** The gateway polls Inventory once a second over unary gRPC, then broadcasts a `seatMapChanged` invalidation on change or recovery. Every new WebSocket connection also receives an initial invalidation. Browsers fetch the latest map over GraphQL instead of replaying missed messages. Inventory determines expiry when it reads or updates the seat; the browser countdown is only a display.
+3. **Notify and resync:** The gateway polls Inventory once a second per session over unary gRPC. When a map changes or the poll recovers, only browsers subscribed to that session get a `seatMapChanged` invalidation. Every new WebSocket connection also receives an initial invalidation. Browsers fetch the latest map over GraphQL instead of replaying missed messages. Inventory determines expiry when it reads or updates the seat; the browser countdown is only a display.
 
 ## Project Layout
 
@@ -82,7 +82,7 @@ docker-compose.yml       # gateway, both services, and PostgreSQL
 docker compose up --build
 ```
 
-Open `http://localhost:8080` in two browser profiles or tabs and check that they use distinct demo customer IDs. The `demo` session has 48 seats: rows A–F, numbered 11–18 in each row. Holds expire after 30 seconds unless confirmed.
+Open `http://localhost:8080` in two browser profiles or tabs and check that they use distinct demo customer IDs. Each session has 48 seats: rows A–F, numbered 11–18. Holds expire after 30 seconds unless confirmed. Select the same session to test contention, or different sessions to verify that the same seat number can be held independently.
 
 Compose exposes only the gateway on the host and stores PostgreSQL data in `go-seat-reservation-db-data`. It does not automatically reuse the volume from older Compose configurations. The included database credentials and unauthenticated demo IDs are for local use only.
 
@@ -94,7 +94,7 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 - `go run github.com/99designs/gqlgen@v0.17.95 generate`: regenerate GraphQL code after a schema change.
 - `go test -race ./...`: run the Go tests. Set `INVENTORY_TEST_DSN` and/or `RESERVATION_TEST_DSN` to include PostgreSQL integration tests; those accounts need permission to create their own temporary schemas.
 - `node --test tests/browser/live.test.mjs`: exercise the reconnect backoff and snapshot refresh.
-- `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This books A12 and A13 and holds A11. The end-to-end test needs Node 22 or later.
+- `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This changes bookings in both sessions. The end-to-end test needs Node 22 or later.
 
 ## Acceptance Criteria
 
