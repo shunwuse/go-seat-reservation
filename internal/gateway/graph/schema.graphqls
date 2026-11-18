@@ -5,6 +5,7 @@ type Query {
 type Mutation {
   holdSeat(input: HoldSeatInput!): Reservation!
   confirmReservation(input: ConfirmReservationInput!): Reservation!
+  releaseHold(input: ReleaseHoldInput!): Reservation!
 }
 
 input HoldSeatInput {
@@ -14,6 +15,11 @@ input HoldSeatInput {
 }
 
 input ConfirmReservationInput {
+  reservationId: ID!
+  customerId: ID!
+}
+
+input ReleaseHoldInput {
   reservationId: ID!
   customerId: ID!
 }
@@ -47,4 +53,5 @@ type Reservation {
 enum ReservationState {
   HELD
   CONFIRMED
+  RELEASED
 }

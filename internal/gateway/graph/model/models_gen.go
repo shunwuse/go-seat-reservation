@@ -26,6 +26,11 @@ type Mutation struct {
 type Query struct {
 }
 
+type ReleaseHoldInput struct {
+	ReservationID string `json:"reservationId"`
+	CustomerID    string `json:"customerId"`
+}
+
 type Reservation struct {
 	ID     string           `json:"id"`
 	SeatID string           `json:"seatId"`
@@ -51,16 +56,18 @@ type ReservationState string
 const (
 	ReservationStateHeld      ReservationState = "HELD"
 	ReservationStateConfirmed ReservationState = "CONFIRMED"
+	ReservationStateReleased  ReservationState = "RELEASED"
 )
 
 var AllReservationState = []ReservationState{
 	ReservationStateHeld,
 	ReservationStateConfirmed,
+	ReservationStateReleased,
 }
 
 func (e ReservationState) IsValid() bool {
 	switch e {
-	case ReservationStateHeld, ReservationStateConfirmed:
+	case ReservationStateHeld, ReservationStateConfirmed, ReservationStateReleased:
 		return true
 	}
 	return false

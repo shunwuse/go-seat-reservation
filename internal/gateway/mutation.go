@@ -37,6 +37,10 @@ func (r *Resolver) ConfirmReservation(ctx context.Context, input model.ConfirmRe
 	return reservationModel(response.GetReservation())
 }
 
+func (r *Resolver) ReleaseHold(_ context.Context, _ model.ReleaseHoldInput) (*model.Reservation, error) {
+	return nil, status.Error(codes.Unimplemented, "hold release is not wired")
+}
+
 func mutationError(err error, fallback, conflict string) error {
 	message, code := fallback, "INTERNAL_SERVER_ERROR"
 
