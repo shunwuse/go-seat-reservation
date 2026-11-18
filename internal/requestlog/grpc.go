@@ -3,9 +3,14 @@ package requestlog
 import (
 	"context"
 	"crypto/rand"
+	"log/slog"
+	"slices"
+	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 const metadataKey = "x-request-id"
@@ -21,6 +26,35 @@ func UnaryClient(ctx context.Context, method string, req, reply any, cc *grpc.Cl
 	}
 
 	return invoke(ctx, method, req, reply, cc, opts...)
+}
+
+// UnaryServer logs uncorrelated calls to backgroundMethods at debug on success.
+// Calls from the HTTP boundary still get normal request logging for those methods.
+func UnaryServer(logger *slog.Logger, backgroundMethods ...string) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+		ctx, propagated := incomingContext(ctx)
+		start := time.Now()
+		response, err := next(ctx, req)
+		code := status.Code(err)
+
+		scope := "request"
+		level := slog.LevelInfo
+		if !propagated && slices.Contains(backgroundMethods, info.FullMethod) {
+			scope = "background"
+			level = slog.LevelDebug
+			if code != codes.OK {
+				level = slog.LevelWarn
+			}
+		}
+		switch code {
+		case codes.Unknown, codes.Internal, codes.Unavailable, codes.DeadlineExceeded, codes.DataLoss:
+			level = slog.LevelError
+		}
+
+		Record(ctx, logger, level, "grpc", scope, info.FullMethod, code.String(), time.Since(start))
+
+		return response, err
+	}
 }
 
 func incomingContext(ctx context.Context) (context.Context, bool) {
