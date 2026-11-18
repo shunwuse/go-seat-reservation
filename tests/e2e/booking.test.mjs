@@ -5,6 +5,7 @@ import test from "node:test";
 const base = process.env.E2E_GATEWAY_URL;
 const hold = `mutation($input: HoldSeatInput!) { holdSeat(input: $input) { id seatId state } }`;
 const confirm = `mutation($input: ConfirmReservationInput!) { confirmReservation(input: $input) { id state } }`;
+const release = `mutation($input: ReleaseHoldInput!) { releaseHold(input: $input) { id state } }`;
 const query = `query($customer: ID) {
   session(id: "demo", customerId: $customer) {
     seats { id state }
@@ -93,4 +94,39 @@ test("competing holds, confirmation, and reconnect through the full stack", {
   await alice.sees("A11", "HELD");
   const reconnected = observer(t);
   await reconnected.sees("A11", "HELD");
+});
+
+test("releasing a hold notifies observers without touching a replacement", {
+  skip: !base && "set E2E_GATEWAY_URL to a fresh demo stack", timeout: 25_000,
+}, async t => {
+  const seatId = "A13";
+  const alice = "e2e-release-alice";
+  const bob = "e2e-release-bob";
+  const watcher = observer(t);
+  await watcher.sees(seatId, "AVAILABLE");
+
+  const first = await graphQL(hold, { input: { sessionId: "demo", seatId, customerId: alice } });
+  assert.equal(first.errors, undefined, JSON.stringify(first.errors));
+  await watcher.sees(seatId, "HELD");
+
+  const reservationId = first.data.holdSeat.id;
+  const wrongOwner = await graphQL(release, { input: { reservationId, customerId: bob } });
+  assert.equal(wrongOwner.errors?.[0]?.extensions?.code, "NOT_FOUND");
+
+  const releaseInput = { input: { reservationId, customerId: alice } };
+  const released = await graphQL(release, releaseInput);
+  assert.equal(released.errors, undefined, JSON.stringify(released.errors));
+  assert.deepEqual(released.data.releaseHold, { id: reservationId, state: "RELEASED" });
+  await watcher.sees(seatId, "AVAILABLE");
+  assert.deepEqual((await snapshot(alice)).reservations, [{ id: reservationId, seatId, state: "RELEASED" }]);
+
+  const replacement = await graphQL(hold, { input: { sessionId: "demo", seatId, customerId: bob } });
+  assert.equal(replacement.errors, undefined, JSON.stringify(replacement.errors));
+
+  const replay = await graphQL(release, releaseInput);
+  assert.deepEqual(replay, released);
+  const booked = await graphQL(confirm, { input: { reservationId: replacement.data.holdSeat.id, customerId: bob } });
+  assert.equal(booked.errors, undefined, JSON.stringify(booked.errors));
+  assert.equal(booked.data.confirmReservation.state, "CONFIRMED");
+  await watcher.sees(seatId, "BOOKED");
 });

@@ -61,6 +61,33 @@ func TestGraphQLConfirmReservation(t *testing.T) {
 	assertGraphError(t, h, query, "CONFLICT", "the seat hold is no longer valid")
 }
 
+func TestGraphQLReleaseHold(t *testing.T) {
+	const query = `mutation {releaseHold(input:{reservationId:"r1", customerId:"alice"}) {id state}}`
+
+	calls := 0
+	h := graphHandler(inventoryReader{}, reservationMutator{release: func(req *reservationv1.ReleaseReservationHoldRequest) (*reservationv1.ReleaseReservationHoldResponse, error) {
+		calls++
+		if req.GetReservationId() != "r1" || req.GetCustomerId() != "alice" {
+			t.Errorf("unexpected release: %v", req)
+		}
+		if calls == 2 {
+			return nil, status.Error(codes.FailedPrecondition, "private hold detail")
+		}
+
+		return &reservationv1.ReleaseReservationHoldResponse{
+			Reservation: sampleReservation(reservationv1.ReservationState_RESERVATION_STATE_RELEASED),
+		}, nil
+	}})
+
+	var out struct{ ReleaseHold struct{ ID, State string } }
+	graphRequest(t, h, query, &out)
+	if got := out.ReleaseHold; got.ID != "r1" || got.State != "RELEASED" {
+		t.Fatalf("unexpected release: %+v", got)
+	}
+
+	assertGraphError(t, h, query, "CONFLICT", "the hold is no longer releasable")
+}
+
 func sampleReservation(state reservationv1.ReservationState) *reservationv1.Reservation {
 	return &reservationv1.Reservation{
 		ReservationId: "r1", SeatId: "A12", State: state,
@@ -93,6 +120,7 @@ type reservationMutator struct {
 	reservationv1.ReservationServiceClient
 	create  func(*reservationv1.CreateReservationRequest) (*reservationv1.CreateReservationResponse, error)
 	confirm func(*reservationv1.ConfirmReservationRequest) (*reservationv1.ConfirmReservationResponse, error)
+	release func(*reservationv1.ReleaseReservationHoldRequest) (*reservationv1.ReleaseReservationHoldResponse, error)
 }
 
 func (r reservationMutator) CreateReservation(_ context.Context, req *reservationv1.CreateReservationRequest, _ ...grpc.CallOption) (*reservationv1.CreateReservationResponse, error) {
@@ -101,4 +129,8 @@ func (r reservationMutator) CreateReservation(_ context.Context, req *reservatio
 
 func (r reservationMutator) ConfirmReservation(_ context.Context, req *reservationv1.ConfirmReservationRequest, _ ...grpc.CallOption) (*reservationv1.ConfirmReservationResponse, error) {
 	return r.confirm(req)
+}
+
+func (r reservationMutator) ReleaseReservationHold(_ context.Context, req *reservationv1.ReleaseReservationHoldRequest, _ ...grpc.CallOption) (*reservationv1.ReleaseReservationHoldResponse, error) {
+	return r.release(req)
 }
