@@ -24,6 +24,7 @@ func (s *Server) ReleaseHold(ctx context.Context, req *inventoryv1.ReleaseHoldRe
 		return nil, status.Error(codes.InvalidArgument, "hold_id is required")
 	}
 
+	changed := false
 	err := s.store.update(ctx, func(tx seatTx) error {
 		// A committed release can be retried even after someone else holds the seat.
 		released, err := tx.wasReleased(seatID, holdID)
@@ -42,10 +43,16 @@ func (s *Server) ReleaseHold(ctx context.Context, req *inventoryv1.ReleaseHoldRe
 			return status.Errorf(codes.FailedPrecondition, "hold is not releasable for seat %q", seatID)
 		}
 
+		changed = true
+
 		return tx.releaseHold(seatID, holdID)
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	if changed {
+		s.changes.Notify()
 	}
 
 	return &inventoryv1.ReleaseHoldResponse{}, nil

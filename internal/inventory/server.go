@@ -8,6 +8,7 @@ import (
 	"time"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	"example.com/seat-reservation/internal/invalidation"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -15,7 +16,7 @@ import (
 
 const holdTTL = 30 * time.Second
 
-// Server manages one session's seat inventory in memory.
+// Server manages the seat inventory of one session.
 type Server struct {
 	inventoryv1.UnimplementedSeatInventoryServiceServer
 
@@ -23,6 +24,7 @@ type Server struct {
 	seatIDs   []string
 	now       func() time.Time
 	store     seatStore
+	changes   invalidation.Hub
 }
 
 func NewServer(sessionID string, seatIDs []string) *Server {
@@ -82,6 +84,7 @@ func (s *Server) HoldSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest)
 	}
 
 	result := holdResult{seatID: id}
+	changed := false
 	err := s.store.update(ctx, func(tx seatTx) error {
 		if operationID != "" {
 			previous, exists, err := tx.getOperation(operationID)
@@ -107,6 +110,7 @@ func (s *Server) HoldSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest)
 			if err := tx.saveHold(id, result.hold); err != nil {
 				return err
 			}
+			changed = true
 		}
 		if operationID != "" {
 			return tx.saveOperation(operationID, result)
@@ -115,6 +119,10 @@ func (s *Server) HoldSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest)
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	if changed {
+		s.changes.Notify()
 	}
 
 	return result.response()
@@ -135,6 +143,7 @@ func (s *Server) ConfirmSeat(ctx context.Context, req *inventoryv1.ConfirmSeatRe
 		return nil, status.Error(codes.InvalidArgument, "hold_id is required")
 	}
 
+	changed := false
 	err := s.store.update(ctx, func(tx seatTx) error {
 		hold, err := tx.getHold(id)
 		if err != nil {
@@ -144,11 +153,21 @@ func (s *Server) ConfirmSeat(ctx context.Context, req *inventoryv1.ConfirmSeatRe
 			return status.Errorf(codes.FailedPrecondition, "hold is not valid for seat %q", id)
 		}
 
+		if hold.booked {
+			return nil
+		}
+
 		hold.booked = true
+		changed = true
+
 		return tx.saveHold(id, hold)
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	if changed {
+		s.changes.Notify()
 	}
 
 	return &inventoryv1.ConfirmSeatResponse{
