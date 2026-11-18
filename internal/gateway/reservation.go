@@ -47,6 +47,8 @@ func reservationModel(record *reservationv1.Reservation) (*model.Reservation, er
 		state = model.ReservationStateHeld
 	case reservationv1.ReservationState_RESERVATION_STATE_CONFIRMED:
 		state = model.ReservationStateConfirmed
+	case reservationv1.ReservationState_RESERVATION_STATE_RELEASED:
+		state = model.ReservationStateReleased
 	default:
 		return nil, errors.New("reservation contains an unsupported state")
 	}

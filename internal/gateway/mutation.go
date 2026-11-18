@@ -37,8 +37,15 @@ func (r *Resolver) ConfirmReservation(ctx context.Context, input model.ConfirmRe
 	return reservationModel(response.GetReservation())
 }
 
-func (r *Resolver) ReleaseHold(_ context.Context, _ model.ReleaseHoldInput) (*model.Reservation, error) {
-	return nil, status.Error(codes.Unimplemented, "hold release is not wired")
+func (r *Resolver) ReleaseHold(ctx context.Context, input model.ReleaseHoldInput) (*model.Reservation, error) {
+	response, err := r.reservation.ReleaseReservationHold(ctx, &reservationv1.ReleaseReservationHoldRequest{
+		ReservationId: input.ReservationID, CustomerId: input.CustomerID,
+	})
+	if err != nil {
+		return nil, mutationError(err, "could not release the hold", "the hold is no longer releasable")
+	}
+
+	return reservationModel(response.GetReservation())
 }
 
 func mutationError(err error, fallback, conflict string) error {
