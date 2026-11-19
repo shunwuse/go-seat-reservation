@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"strings"
+	"sync"
 	"time"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
 	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
+	"example.com/seat-reservation/internal/invalidation"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -23,6 +25,10 @@ type Server struct {
 
 	inventory inventoryv1.SeatInventoryServiceClient
 	store     reservationStore
+
+	waitlistLocks   seatLocks
+	waitlistWake    invalidation.Hub
+	waitlistChanges sync.Map // session ID to *invalidation.Hub
 }
 
 func NewServer(inventory inventoryv1.SeatInventoryServiceClient) *Server {
@@ -33,6 +39,17 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 	customerID := req.GetCustomerId()
 	if strings.TrimSpace(customerID) == "" {
 		return nil, status.Error(codes.InvalidArgument, "customer_id is required")
+	}
+
+	seat := seatKey{sessionID: req.GetSessionId(), seatID: req.GetSeatId()}
+	unlock, err := s.waitlistLocks.acquire(ctx, seat)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
+	if err := s.checkDirectHold(ctx, seat); err != nil {
+		return nil, err
 	}
 
 	intent := holdIntent{
