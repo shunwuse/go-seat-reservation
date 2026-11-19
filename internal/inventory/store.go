@@ -33,6 +33,7 @@ type seatTx interface {
 	saveHold(seatID string, hold seatHold) error
 	wasReleased(seatID, holdID string) (bool, error)
 	releaseHold(seatID, holdID string) error
+	rememberRelease(seatID, holdID string) error
 	getOperation(operationID string) (holdResult, bool, error)
 	saveOperation(operationID string, result holdResult) error
 }
@@ -87,6 +88,11 @@ func (m *memoryStore) wasReleased(seatID, holdID string) (bool, error) {
 
 func (m *memoryStore) releaseHold(seatID, holdID string) error {
 	delete(m.holds, seatID)
+
+	return m.rememberRelease(seatID, holdID)
+}
+
+func (m *memoryStore) rememberRelease(seatID, holdID string) error {
 	m.releases[releaseKey{seatID: seatID, holdID: holdID}] = struct{}{}
 
 	return nil

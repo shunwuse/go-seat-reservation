@@ -70,6 +70,10 @@ func (s *Server) ListSeats(ctx context.Context, req *inventoryv1.ListSeatsReques
 }
 
 func (s *Server) HoldSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest) (*inventoryv1.HoldSeatResponse, error) {
+	return s.hold(ctx, req, false)
+}
+
+func (s *Server) hold(ctx context.Context, req *inventoryv1.HoldSeatRequest, offer bool) (*inventoryv1.HoldSeatResponse, error) {
 	if err := s.checkSession(req.GetSessionId()); err != nil {
 		return nil, err
 	}
@@ -79,6 +83,9 @@ func (s *Server) HoldSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest)
 	}
 
 	operationID := req.GetOperationId()
+	if offer && operationID == "" {
+		return nil, status.Error(codes.InvalidArgument, "operation_id is required for an offer")
+	}
 	if operationID != "" && strings.TrimSpace(operationID) == "" {
 		return nil, status.Error(codes.InvalidArgument, "operation_id cannot be blank")
 	}
@@ -95,7 +102,21 @@ func (s *Server) HoldSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest)
 				if previous.seatID != id {
 					return status.Error(codes.InvalidArgument, "operation_id was already used for another seat")
 				}
+				if offer {
+					if previous.hold.id == "" {
+						return status.Error(codes.Aborted, "the waitlist offer was withdrawn")
+					}
+
+					released, err := tx.wasReleased(id, previous.hold.id)
+					if err != nil {
+						return err
+					}
+					if released {
+						return status.Error(codes.Aborted, "the waitlist offer was withdrawn")
+					}
+				}
 				result = previous
+
 				return nil
 			}
 		}
@@ -105,6 +126,16 @@ func (s *Server) HoldSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest)
 			return err
 		}
 		now := s.now()
+		if offer {
+			switch {
+			case current.booked:
+				return status.Error(codes.AlreadyExists, "the seat is booked")
+			case current.active(now):
+				// Don't persist a rejection while the queue head is waiting.
+				return status.Error(codes.FailedPrecondition, "the seat is still held")
+			}
+		}
+
 		if !current.active(now) {
 			result.hold = seatHold{id: rand.Text(), expiresAt: now.Add(holdTTL)}
 			if err := tx.saveHold(id, result.hold); err != nil {

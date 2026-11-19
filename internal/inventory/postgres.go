@@ -161,6 +161,10 @@ func (p postgresTx) releaseHold(seatID, holdID string) error {
 		return err
 	}
 
+	return p.rememberRelease(seatID, holdID)
+}
+
+func (p postgresTx) rememberRelease(seatID, holdID string) error {
 	_, err := p.tx.Exec(p.ctx, `
 		INSERT INTO inventory_hold_releases (session_id, seat_id, hold_id)
 		VALUES ($1, $2, $3)
