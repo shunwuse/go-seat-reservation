@@ -79,7 +79,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	updates.StartPolling(ctx, inventoryClient)
+	updates.StartWatching(ctx, inventoryClient)
 
 	log.Printf("gateway HTTP server listening on %s", listener.Addr())
 

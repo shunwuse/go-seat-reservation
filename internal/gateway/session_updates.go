@@ -7,7 +7,7 @@ import (
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
 )
 
-// SessionUpdates routes WebSockets and polls through a separate hub per session.
+// SessionUpdates bridges an Inventory stream to the WebSocket hub for each session.
 type SessionUpdates struct {
 	hubs map[string]*SeatUpdates
 }
@@ -21,9 +21,9 @@ func NewSessionUpdates(sessionIDs ...string) *SessionUpdates {
 	return &SessionUpdates{hubs: hubs}
 }
 
-func (s *SessionUpdates) StartPolling(ctx context.Context, inventory inventoryv1.SeatInventoryServiceClient) {
+func (s *SessionUpdates) StartWatching(ctx context.Context, inventory inventoryv1.SeatInventoryServiceClient) {
 	for _, hub := range s.hubs {
-		go PollSeatUpdates(ctx, inventory, hub)
+		go watchSeatChanges(ctx, inventory, hub)
 	}
 }
 
