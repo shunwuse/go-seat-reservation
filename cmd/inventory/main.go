@@ -57,6 +57,10 @@ func main() {
 	)))
 	inventoryv1.RegisterSeatInventoryServiceServer(server, service)
 
+	expiryCtx, stopExpiry := context.WithCancel(context.Background())
+	defer stopExpiry()
+	service.StartExpiryNotifications(expiryCtx)
+
 	log.Printf("inventory gRPC server listening on %s", listener.Addr())
 	if err := lifecycle.ServeGRPC(shutdown, server, listener, lifecycle.DrainTimeout); err != nil {
 		log.Fatal(err)
