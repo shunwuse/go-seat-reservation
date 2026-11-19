@@ -5,6 +5,7 @@ services:
     networks: [go-seat-reservation-backend]
     ports:
       - "127.0.0.1:${JAEGER_PORT:-16686}:16686"
+      - "127.0.0.1:${JAEGER_OTLP_PORT:-4317}:4317"
 
   go-seat-reservation-gateway:
     environment:
