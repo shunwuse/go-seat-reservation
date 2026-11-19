@@ -12,6 +12,8 @@ type Mutation {
   holdSeat(input: HoldSeatInput!): Reservation!
   confirmReservation(input: ConfirmReservationInput!): Reservation!
   releaseHold(input: ReleaseHoldInput!): Reservation!
+  joinWaitlist(input: JoinWaitlistInput!): WaitlistEntry!
+  leaveWaitlist(input: LeaveWaitlistInput!): WaitlistEntry!
 }
 
 input HoldSeatInput {
@@ -30,11 +32,37 @@ input ReleaseHoldInput {
   customerId: ID!
 }
 
+input JoinWaitlistInput {
+  sessionId: ID!
+  seatId: ID!
+  customerId: ID!
+}
+
+input LeaveWaitlistInput {
+  entryId: ID!
+  customerId: ID!
+}
+
+type WaitlistEntry {
+  id: ID!
+  seatId: ID!
+  state: WaitlistState!
+}
+
+enum WaitlistState {
+  WAITING
+  OFFERED
+  WITHDRAWN
+  CLOSED
+}
+
 type Session {
   id: ID!
   seats: [Seat!]!
   """Reservations for the requested customer, or null if no customer ID was supplied."""
   reservations: [Reservation!]
+  """Waitlist entries for the requested customer, or null without a customer ID."""
+  waitlist: [WaitlistEntry!]
 }
 
 type Seat {

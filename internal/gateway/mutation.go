@@ -48,6 +48,14 @@ func (r *Resolver) ReleaseHold(ctx context.Context, input model.ReleaseHoldInput
 	return r.reservationMutationResult(response.GetReservation())
 }
 
+func (r *Resolver) JoinWaitlist(_ context.Context, _ model.JoinWaitlistInput) (*model.WaitlistEntry, error) {
+	return nil, status.Error(codes.Unimplemented, "waitlist enrollment is not wired")
+}
+
+func (r *Resolver) LeaveWaitlist(_ context.Context, _ model.LeaveWaitlistInput) (*model.WaitlistEntry, error) {
+	return nil, status.Error(codes.Unimplemented, "waitlist withdrawal is not wired")
+}
+
 func (r *Resolver) reservationMutationResult(record *reservationv1.Reservation) (*model.Reservation, error) {
 	reservation, err := reservationModel(record)
 	if err != nil {

@@ -20,6 +20,17 @@ type HoldSeatInput struct {
 	CustomerID string `json:"customerId"`
 }
 
+type JoinWaitlistInput struct {
+	SessionID  string `json:"sessionId"`
+	SeatID     string `json:"seatId"`
+	CustomerID string `json:"customerId"`
+}
+
+type LeaveWaitlistInput struct {
+	EntryID    string `json:"entryId"`
+	CustomerID string `json:"customerId"`
+}
+
 type Mutation struct {
 }
 
@@ -49,11 +60,19 @@ type Session struct {
 	Seats []*Seat `json:"seats"`
 	// Reservations for the requested customer, or null if no customer ID was supplied.
 	Reservations []*Reservation `json:"reservations,omitempty"`
+	// Waitlist entries for the requested customer, or null without a customer ID.
+	Waitlist []*WaitlistEntry `json:"waitlist,omitempty"`
 }
 
 type SessionSummary struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+type WaitlistEntry struct {
+	ID     string        `json:"id"`
+	SeatID string        `json:"seatId"`
+	State  WaitlistState `json:"state"`
 }
 
 type ReservationState string
@@ -165,6 +184,65 @@ func (e *SeatState) UnmarshalJSON(b []byte) error {
 }
 
 func (e SeatState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type WaitlistState string
+
+const (
+	WaitlistStateWaiting   WaitlistState = "WAITING"
+	WaitlistStateOffered   WaitlistState = "OFFERED"
+	WaitlistStateWithdrawn WaitlistState = "WITHDRAWN"
+	WaitlistStateClosed    WaitlistState = "CLOSED"
+)
+
+var AllWaitlistState = []WaitlistState{
+	WaitlistStateWaiting,
+	WaitlistStateOffered,
+	WaitlistStateWithdrawn,
+	WaitlistStateClosed,
+}
+
+func (e WaitlistState) IsValid() bool {
+	switch e {
+	case WaitlistStateWaiting, WaitlistStateOffered, WaitlistStateWithdrawn, WaitlistStateClosed:
+		return true
+	}
+	return false
+}
+
+func (e WaitlistState) String() string {
+	return string(e)
+}
+
+func (e *WaitlistState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WaitlistState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WaitlistState", str)
+	}
+	return nil
+}
+
+func (e WaitlistState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WaitlistState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WaitlistState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
