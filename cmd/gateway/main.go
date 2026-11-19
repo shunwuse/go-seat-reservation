@@ -16,6 +16,7 @@ import (
 	"example.com/seat-reservation/internal/lifecycle"
 	"example.com/seat-reservation/internal/requestlog"
 	"example.com/seat-reservation/internal/sessioncatalog"
+	"example.com/seat-reservation/internal/telemetry"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -32,6 +33,12 @@ func main() {
 	logger := requestlog.NewLogger(os.Stdout, "gateway")
 	slog.SetDefault(logger)
 
+	provider, closeTracing, err := telemetry.OpenTracing(context.Background(), "gateway")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer closeTracing()
+
 	inventoryConn, err := grpc.NewClient(*inventoryAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithUnaryInterceptor(requestlog.UnaryClient),
@@ -44,6 +51,7 @@ func main() {
 	reservationConn, err := grpc.NewClient(*reservationAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithUnaryInterceptor(requestlog.UnaryClient),
+		telemetry.TraceClient(provider, reservationv1.ReservationService_CreateReservation_FullMethodName),
 	)
 	if err != nil {
 		log.Fatal(err)
@@ -64,7 +72,7 @@ func main() {
 	)
 
 	mux := http.NewServeMux()
-	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger, nil))
+	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger, provider))
 	mux.Handle("/ws", updates)
 	mux.Handle("/", gateway.BrowserHandler())
 

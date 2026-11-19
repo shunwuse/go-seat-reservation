@@ -15,6 +15,7 @@ import (
 	"example.com/seat-reservation/internal/lifecycle"
 	"example.com/seat-reservation/internal/requestlog"
 	"example.com/seat-reservation/internal/sessioncatalog"
+	"example.com/seat-reservation/internal/telemetry"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 )
@@ -28,6 +29,12 @@ func main() {
 
 	logger := requestlog.NewLogger(os.Stdout, "inventory")
 	slog.SetDefault(logger)
+
+	provider, closeTracing, err := telemetry.OpenTracing(context.Background(), "inventory")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer closeTracing()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	var pool *pgxpool.Pool
@@ -52,7 +59,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	server := grpc.NewServer(grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)), grpc.UnaryInterceptor(requestlog.UnaryServer(logger)))
+	server := grpc.NewServer(
+		grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)),
+		grpc.UnaryInterceptor(requestlog.UnaryServer(logger)),
+		telemetry.TraceServer(provider, inventoryv1.SeatInventoryService_HoldSeat_FullMethodName),
+	)
 	inventoryv1.RegisterSeatInventoryServiceServer(server, service)
 
 	expiryCtx, stopExpiry := context.WithCancel(context.Background())

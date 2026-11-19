@@ -14,6 +14,7 @@ import (
 	"example.com/seat-reservation/internal/lifecycle"
 	"example.com/seat-reservation/internal/requestlog"
 	"example.com/seat-reservation/internal/reservation"
+	"example.com/seat-reservation/internal/telemetry"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -30,9 +31,16 @@ func main() {
 	logger := requestlog.NewLogger(os.Stdout, "reservation")
 	slog.SetDefault(logger)
 
+	provider, closeTracing, err := telemetry.OpenTracing(context.Background(), "reservation")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer closeTracing()
+
 	conn, err := grpc.NewClient(*inventoryAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithUnaryInterceptor(requestlog.UnaryClient),
+		telemetry.TraceClient(provider, inventoryv1.SeatInventoryService_HoldSeat_FullMethodName),
 	)
 	if err != nil {
 		log.Fatal(err)
@@ -73,7 +81,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	server := grpc.NewServer(grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)), grpc.UnaryInterceptor(requestlog.UnaryServer(logger)))
+	server := grpc.NewServer(
+		grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)),
+		grpc.UnaryInterceptor(requestlog.UnaryServer(logger)),
+		telemetry.TraceServer(provider, reservationv1.ReservationService_CreateReservation_FullMethodName),
+	)
 	reservationv1.RegisterReservationServiceServer(server, service)
 
 	log.Printf("reservation gRPC server listening on %s", listener.Addr())
