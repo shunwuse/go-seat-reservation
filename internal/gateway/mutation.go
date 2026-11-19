@@ -48,12 +48,26 @@ func (r *Resolver) ReleaseHold(ctx context.Context, input model.ReleaseHoldInput
 	return r.reservationMutationResult(response.GetReservation())
 }
 
-func (r *Resolver) JoinWaitlist(_ context.Context, _ model.JoinWaitlistInput) (*model.WaitlistEntry, error) {
-	return nil, status.Error(codes.Unimplemented, "waitlist enrollment is not wired")
+func (r *Resolver) JoinWaitlist(ctx context.Context, input model.JoinWaitlistInput) (*model.WaitlistEntry, error) {
+	response, err := r.reservation.JoinWaitlist(ctx, &reservationv1.JoinWaitlistRequest{
+		SessionId: input.SessionID, SeatId: input.SeatID, CustomerId: input.CustomerID,
+	})
+	if err != nil {
+		return nil, mutationError(err, "could not join the waitlist", "only another customer's held seat can be joined")
+	}
+
+	return waitlistModel(response.GetEntry())
 }
 
-func (r *Resolver) LeaveWaitlist(_ context.Context, _ model.LeaveWaitlistInput) (*model.WaitlistEntry, error) {
-	return nil, status.Error(codes.Unimplemented, "waitlist withdrawal is not wired")
+func (r *Resolver) LeaveWaitlist(ctx context.Context, input model.LeaveWaitlistInput) (*model.WaitlistEntry, error) {
+	response, err := r.reservation.LeaveWaitlist(ctx, &reservationv1.LeaveWaitlistRequest{
+		Id: input.EntryID, CustomerId: input.CustomerID,
+	})
+	if err != nil {
+		return nil, mutationError(err, "could not leave the waitlist", "the entry is no longer waiting; release an active offer from your reservations")
+	}
+
+	return waitlistModel(response.GetEntry())
 }
 
 func (r *Resolver) reservationMutationResult(record *reservationv1.Reservation) (*model.Reservation, error) {

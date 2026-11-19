@@ -63,18 +63,32 @@ func (r *Resolver) Session(ctx context.Context, id string, customerID *string) (
 	}
 
 	session := &model.Session{ID: id, Seats: seats}
-	if customerID == nil || (graphql.GetFieldContext(ctx) != nil && !graphql.FieldRequested(ctx, "reservations")) {
+	if customerID == nil {
 		return session, nil
 	}
 
-	reservations, err := r.listReservations(ctx, id, *customerID)
-	if err != nil {
-		return nil, err
+	if requested(ctx, "reservations") {
+		reservations, err := r.listReservations(ctx, id, *customerID)
+		if err != nil {
+			return nil, err
+		}
+
+		session.Reservations = reservations
+	}
+	if requested(ctx, "waitlist") {
+		entries, err := r.listWaitlist(ctx, id, *customerID)
+		if err != nil {
+			return nil, err
+		}
+
+		session.Waitlist = entries
 	}
 
-	session.Reservations = reservations
-
 	return session, nil
+}
+
+func requested(ctx context.Context, field string) bool {
+	return graphql.GetFieldContext(ctx) == nil || graphql.FieldRequested(ctx, field)
 }
 
 func seatMapError(err error) error {
