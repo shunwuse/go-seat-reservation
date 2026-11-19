@@ -21,6 +21,12 @@ func NewSessionUpdates(sessionIDs ...string) *SessionUpdates {
 	return &SessionUpdates{hubs: hubs}
 }
 
+func (s *SessionUpdates) Notify(sessionID string) {
+	if hub := s.hubs[sessionID]; hub != nil {
+		hub.Notify()
+	}
+}
+
 func (s *SessionUpdates) StartWatching(ctx context.Context, inventory inventoryv1.SeatInventoryServiceClient) {
 	for _, hub := range s.hubs {
 		go watchSeatChanges(ctx, inventory, hub)

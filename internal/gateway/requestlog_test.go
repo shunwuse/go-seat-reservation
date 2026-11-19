@@ -36,7 +36,7 @@ func TestRequestLogsCorrelateGraphQLAndGRPC(t *testing.T) {
 	reservationConn := loggedConn(t, requestlog.UnaryServer(reservationLogger), func(s *grpc.Server) {
 		reservationv1.RegisterReservationServiceServer(s, reservation.NewServer(seats))
 	})
-	h := gateway.GraphQLHandler(gateway.NewResolver(seats, reservationv1.NewReservationServiceClient(reservationConn)), gatewayLogger)
+	h := gateway.GraphQLHandler(gateway.NewResolver(seats, reservationv1.NewReservationServiceClient(reservationConn), nil), gatewayLogger)
 
 	// This uncorrelated call matches the production background poll.
 	if _, err := seats.ListSeats(t.Context(), &inventoryv1.ListSeatsRequest{SessionId: "demo"}); err != nil {

@@ -51,17 +51,17 @@ func main() {
 	defer reservationConn.Close()
 
 	inventoryClient := inventoryv1.NewSeatInventoryServiceClient(inventoryConn)
-	resolver := gateway.NewResolver(
-		inventoryClient,
-		reservationv1.NewReservationServiceClient(reservationConn),
-	)
-
 	catalog := sessioncatalog.All()
 	sessionIDs := make([]string, 0, len(catalog))
 	for _, session := range catalog {
 		sessionIDs = append(sessionIDs, session.ID)
 	}
 	updates := gateway.NewSessionUpdates(sessionIDs...)
+	resolver := gateway.NewResolver(
+		inventoryClient,
+		reservationv1.NewReservationServiceClient(reservationConn),
+		updates.Notify,
+	)
 
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger))

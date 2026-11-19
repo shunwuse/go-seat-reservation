@@ -16,12 +16,13 @@ import (
 )
 
 type Resolver struct {
-	inventory   inventoryv1.SeatInventoryServiceClient
-	reservation reservationv1.ReservationServiceClient
+	inventory          inventoryv1.SeatInventoryServiceClient
+	reservation        reservationv1.ReservationServiceClient
+	reservationChanged func(sessionID string)
 }
 
-func NewResolver(inventory inventoryv1.SeatInventoryServiceClient, reservation reservationv1.ReservationServiceClient) *Resolver {
-	return &Resolver{inventory: inventory, reservation: reservation}
+func NewResolver(inventory inventoryv1.SeatInventoryServiceClient, reservation reservationv1.ReservationServiceClient, reservationChanged func(string)) *Resolver {
+	return &Resolver{inventory: inventory, reservation: reservation, reservationChanged: reservationChanged}
 }
 
 func (r *Resolver) Query() graph.QueryResolver {

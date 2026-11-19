@@ -23,7 +23,7 @@ func (r *Resolver) HoldSeat(ctx context.Context, input model.HoldSeatInput) (*mo
 		return nil, mutationError(err, "could not hold the seat", "seat is no longer available")
 	}
 
-	return reservationModel(response.GetReservation())
+	return r.reservationMutationResult(response.GetReservation())
 }
 
 func (r *Resolver) ConfirmReservation(ctx context.Context, input model.ConfirmReservationInput) (*model.Reservation, error) {
@@ -34,7 +34,7 @@ func (r *Resolver) ConfirmReservation(ctx context.Context, input model.ConfirmRe
 		return nil, mutationError(err, "could not confirm the reservation", "the seat hold is no longer valid")
 	}
 
-	return reservationModel(response.GetReservation())
+	return r.reservationMutationResult(response.GetReservation())
 }
 
 func (r *Resolver) ReleaseHold(ctx context.Context, input model.ReleaseHoldInput) (*model.Reservation, error) {
@@ -45,7 +45,22 @@ func (r *Resolver) ReleaseHold(ctx context.Context, input model.ReleaseHoldInput
 		return nil, mutationError(err, "could not release the hold", "the hold is no longer releasable")
 	}
 
-	return reservationModel(response.GetReservation())
+	return r.reservationMutationResult(response.GetReservation())
+}
+
+func (r *Resolver) reservationMutationResult(record *reservationv1.Reservation) (*model.Reservation, error) {
+	reservation, err := reservationModel(record)
+	if err != nil {
+		return nil, err
+	}
+
+	// Inventory can notify before Reservation finishes writing. Invalidate again
+	// now so snapshots with a customer reservation don't remain at the old state.
+	if r.reservationChanged != nil {
+		r.reservationChanged(record.GetSessionId())
+	}
+
+	return reservation, nil
 }
 
 func mutationError(err error, fallback, conflict string) error {

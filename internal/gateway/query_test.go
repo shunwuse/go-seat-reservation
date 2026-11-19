@@ -55,7 +55,7 @@ func TestSessionAggregatesSelectedReservations(t *testing.T) {
 }
 
 func graphHandler(inventory inventoryv1.SeatInventoryServiceClient, reservations reservationv1.ReservationServiceClient) http.Handler {
-	h := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: gateway.NewResolver(inventory, reservations)}))
+	h := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: gateway.NewResolver(inventory, reservations, nil)}))
 	h.AddTransport(transport.POST{})
 	return h
 }
