@@ -27,6 +27,7 @@ type holdIntent struct {
 }
 
 type reservationStore interface {
+	waitlistStore
 	save(ctx context.Context, record reservationRecord) error
 	get(ctx context.Context, id string) (reservationRecord, bool, error)
 	list(ctx context.Context, sessionID, customerID string) ([]reservationRecord, error)
@@ -40,6 +41,7 @@ type memoryStore struct {
 	mu           sync.Mutex
 	reservations map[string]reservationRecord
 	holdIntents  map[string]holdIntent
+	queue        []waitlistEntry
 }
 
 func newMemoryStore() *memoryStore {
