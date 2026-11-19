@@ -31,12 +31,12 @@ async function snapshot(customer, session = "demo") {
   return result.data.session;
 }
 
-function observer(t, sessionId = "demo") {
+function observer(t, sessionId = "demo", timeout = 15_000) {
   const address = new URL("/ws", base);
   address.searchParams.set("sessionId", sessionId);
   address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(address);
-  const messages = on(socket, "message", { close: ["close"], signal: AbortSignal.timeout(15_000) });
+  const messages = on(socket, "message", { close: ["close"], signal: AbortSignal.timeout(timeout) });
   // Fail a wait instead of silently waiting for a transport that never opened.
   socket.addEventListener("error", () => socket.close());
   let received = 0;
@@ -169,6 +169,8 @@ test("the same seat and customer are isolated across sessions", {
   const released = await graphQL(release, { input: { reservationId: firstID, customerId } });
   assert.equal(released.errors, undefined, JSON.stringify(released.errors));
   await matinee.sees(seatId, "AVAILABLE");
+  // The seat write and the reservation write can each invalidate this snapshot.
+  await delay(150);
 
   const matineeBefore = matinee.count();
   const confirmed = await graphQL(confirm, { input: { reservationId: secondID, customerId } });
@@ -182,4 +184,20 @@ test("the same seat and customer are isolated across sessions", {
   assert.equal(secondView.seats.find(seat => seat.id === seatId)?.state, "BOOKED");
   assert.deepEqual(firstView.reservations, [{ id: firstID, seatId, state: "RELEASED" }]);
   assert.deepEqual(secondView.reservations, [{ id: secondID, seatId, state: "CONFIRMED" }]);
+});
+
+test("an idle hold expiry reaches the browser without a seat map request", {
+  skip: !base && "set E2E_GATEWAY_URL to a fresh demo stack", timeout: 45_000,
+}, async t => {
+  const sessionId = "evening";
+  const seatId = "F18";
+  const watcher = observer(t, sessionId, 40_000);
+  await watcher.sees(seatId, "AVAILABLE");
+
+  const result = await graphQL(hold, { input: { sessionId, seatId, customerId: "e2e-expiry" } });
+  assert.equal(result.errors, undefined, JSON.stringify(result.errors));
+  await watcher.sees(seatId, "HELD");
+
+  // The observer does not fetch unless it receives an invalidation.
+  await watcher.sees(seatId, "AVAILABLE");
 });
