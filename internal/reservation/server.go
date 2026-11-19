@@ -10,6 +10,8 @@ import (
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
 	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 	"example.com/seat-reservation/internal/invalidation"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -111,7 +113,7 @@ func isHoldRejection(err error) bool {
 
 func (s *Server) holdSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest) (*inventoryv1.HoldSeatResponse, error) {
 	var lastErr error
-	for range maxHoldAttempts {
+	for attempt := range maxHoldAttempts {
 		if err := ctx.Err(); err != nil {
 			return nil, status.FromContextError(err).Err()
 		}
@@ -123,6 +125,10 @@ func (s *Server) holdSeat(ctx context.Context, req *inventoryv1.HoldSeatRequest)
 		switch status.Code(err) {
 		case codes.Unavailable, codes.DeadlineExceeded:
 			lastErr = err
+			trace.SpanFromContext(ctx).AddEvent("inventory.hold.attempt_failed", trace.WithAttributes(
+				attribute.Int("attempt.number", attempt+1),
+				attribute.String("grpc.status", status.Code(err).String()),
+			))
 		default:
 			return hold, err
 		}

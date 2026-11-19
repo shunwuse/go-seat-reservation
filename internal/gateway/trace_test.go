@@ -88,7 +88,7 @@ func TestHoldTraceShowsTimeoutAndRetry(t *testing.T) {
 
 	client := spanFor(t, spans, "gateway", trace.SpanKindClient, root.SpanContext().SpanID())
 	server := spanFor(t, spans, "reservation", trace.SpanKindServer, client.SpanContext().SpanID())
-	var attempts, timeouts int
+	var attempts, failed int
 	for _, span := range spans {
 		if span.SpanContext().TraceID() != root.SpanContext().TraceID() {
 			t.Fatal("RPC produced an unrelated trace")
@@ -102,15 +102,27 @@ func TestHoldTraceShowsTimeoutAndRetry(t *testing.T) {
 		}
 		spanFor(t, spans, "inventory", trace.SpanKindServer, span.SpanContext().SpanID())
 		if span.Status().Code == tracecodes.Error {
-			timeouts++
-			if !strings.Contains(strings.ToLower(span.Status().Description), "deadline") {
-				t.Fatalf("failed attempt is not marked as a deadline: %+v", span.Status())
-			}
+			failed++
 		}
 	}
-	if attempts != 2 || timeouts != 1 {
-		t.Fatalf("trace contains %d hold attempts with %d timeouts; want two attempts and one timeout", attempts, timeouts)
+	if attempts != 2 || failed != 1 {
+		t.Fatalf("trace contains %d hold attempts with %d failures; want two attempts and one failure", attempts, failed)
 	}
+
+	// grpc-go's span may describe a transport cancellation rather than the
+	// deadline seen by the caller. Check the retry decision recorded by Reservation.
+	for _, event := range server.Events() {
+		if event.Name != "inventory.hold.attempt_failed" {
+			continue
+		}
+		attrs := attribute.NewSet(event.Attributes...)
+		code, _ := attrs.Value("grpc.status")
+		attempt, _ := attrs.Value("attempt.number")
+		if code.AsString() == "DeadlineExceeded" && attempt.AsInt64() == 1 {
+			return
+		}
+	}
+	t.Fatalf("Reservation trace has no deadline event for the first attempt: %v", server.Events())
 }
 
 func traceTestProvider(t *testing.T, recorder *tracetest.SpanRecorder, service string) *sdktrace.TracerProvider {
