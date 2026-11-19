@@ -52,9 +52,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	server := grpc.NewServer(grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)), grpc.UnaryInterceptor(requestlog.UnaryServer(
-		logger, inventoryv1.SeatInventoryService_ListSeats_FullMethodName,
-	)))
+	server := grpc.NewServer(grpc.StreamInterceptor(lifecycle.CancelStreams(shutdown)), grpc.UnaryInterceptor(requestlog.UnaryServer(logger)))
 	inventoryv1.RegisterSeatInventoryServiceServer(server, service)
 
 	expiryCtx, stopExpiry := context.WithCancel(context.Background())

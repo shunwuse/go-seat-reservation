@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"log/slog"
-	"slices"
 	"time"
 
 	"google.golang.org/grpc"
@@ -28,9 +27,7 @@ func UnaryClient(ctx context.Context, method string, req, reply any, cc *grpc.Cl
 	return invoke(ctx, method, req, reply, cc, opts...)
 }
 
-// UnaryServer logs uncorrelated calls to backgroundMethods at debug on success.
-// Calls from the HTTP boundary still get normal request logging for those methods.
-func UnaryServer(logger *slog.Logger, backgroundMethods ...string) grpc.UnaryServerInterceptor {
+func UnaryServer(logger *slog.Logger) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
 		ctx, propagated := incomingContext(ctx)
 		start := time.Now()
@@ -38,14 +35,11 @@ func UnaryServer(logger *slog.Logger, backgroundMethods ...string) grpc.UnarySer
 		code := status.Code(err)
 
 		scope := "request"
-		level := slog.LevelInfo
-		if !propagated && slices.Contains(backgroundMethods, info.FullMethod) {
-			scope = "background"
-			level = slog.LevelDebug
-			if code != codes.OK {
-				level = slog.LevelWarn
-			}
+		if !propagated {
+			scope = "internal"
 		}
+
+		level := slog.LevelInfo
 		switch code {
 		case codes.Unknown, codes.Internal, codes.Unavailable, codes.DeadlineExceeded, codes.DataLoss:
 			level = slog.LevelError

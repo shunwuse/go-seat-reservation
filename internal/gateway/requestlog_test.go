@@ -29,7 +29,7 @@ func TestRequestLogsCorrelateGraphQLAndGRPC(t *testing.T) {
 	reservationLogger := requestlog.NewLogger(logs, "reservation")
 	gatewayLogger := requestlog.NewLogger(logs, "gateway")
 
-	inventoryConn := loggedConn(t, requestlog.UnaryServer(inventoryLogger, inventoryv1.SeatInventoryService_ListSeats_FullMethodName), func(s *grpc.Server) {
+	inventoryConn := loggedConn(t, requestlog.UnaryServer(inventoryLogger), func(s *grpc.Server) {
 		inventoryv1.RegisterSeatInventoryServiceServer(s, inventory.NewServer("demo", []string{"A12"}))
 	})
 	seats := inventoryv1.NewSeatInventoryServiceClient(inventoryConn)
@@ -37,14 +37,6 @@ func TestRequestLogsCorrelateGraphQLAndGRPC(t *testing.T) {
 		reservationv1.RegisterReservationServiceServer(s, reservation.NewServer(seats))
 	})
 	h := gateway.GraphQLHandler(gateway.NewResolver(seats, reservationv1.NewReservationServiceClient(reservationConn), nil), gatewayLogger)
-
-	// This uncorrelated call matches the production background poll.
-	if _, err := seats.ListSeats(t.Context(), &inventoryv1.ListSeatsRequest{SessionId: "demo"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := logs.snapshot(); got != "" {
-		t.Fatalf("successful background poll reached default logs: %s", got)
-	}
 
 	created := loggedGraphRequest(t, h, `mutation {
 		holdSeat(input: {sessionId:"demo", seatId:"A12", customerId:"private-alice"}) { id }
