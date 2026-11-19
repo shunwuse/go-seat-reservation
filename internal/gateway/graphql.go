@@ -13,11 +13,16 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
+	"go.opentelemetry.io/otel/trace"
 )
 
-func GraphQLHandler(resolver *Resolver, logger *slog.Logger) http.Handler {
+func GraphQLHandler(resolver *Resolver, logger *slog.Logger, provider trace.TracerProvider) http.Handler {
 	server := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: resolver}))
 	server.AddTransport(transport.POST{})
+	if provider != nil {
+		server.AroundOperations(traceHoldOperations(provider.Tracer("seat-reservation/gateway")))
+	}
+
 	server.AroundResponses(func(ctx context.Context, next graphql.ResponseHandler) *graphql.Response {
 		start := time.Now()
 		response := next(ctx)

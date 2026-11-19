@@ -36,7 +36,7 @@ func TestRequestLogsCorrelateGraphQLAndGRPC(t *testing.T) {
 	reservationConn := loggedConn(t, requestlog.UnaryServer(reservationLogger), func(s *grpc.Server) {
 		reservationv1.RegisterReservationServiceServer(s, reservation.NewServer(seats))
 	})
-	h := gateway.GraphQLHandler(gateway.NewResolver(seats, reservationv1.NewReservationServiceClient(reservationConn), nil), gatewayLogger)
+	h := gateway.GraphQLHandler(gateway.NewResolver(seats, reservationv1.NewReservationServiceClient(reservationConn), nil), gatewayLogger, nil)
 
 	created := loggedGraphRequest(t, h, `mutation {
 		holdSeat(input: {sessionId:"demo", seatId:"A12", customerId:"private-alice"}) { id }

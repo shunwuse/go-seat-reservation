@@ -64,7 +64,7 @@ func main() {
 	)
 
 	mux := http.NewServeMux()
-	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger))
+	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger, nil))
 	mux.Handle("/ws", updates)
 	mux.Handle("/", gateway.BrowserHandler())
 
