@@ -14,6 +14,9 @@ service SeatInventoryService {
   rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
   // The first notification and all subsequent ones invalidate the session snapshot.
   rpc WatchSeatChanges(WatchSeatChangesRequest) returns (stream WatchSeatChangesResponse);
+  // A busy seat can be tried again with the same operation ID; a successful offer is replayable.
+  rpc OfferWaitlistHold(OfferWaitlistHoldRequest) returns (OfferWaitlistHoldResponse);
+  rpc WithdrawWaitlistOffer(WithdrawWaitlistOfferRequest) returns (WithdrawWaitlistOfferResponse);
 }
 
 enum SeatState {
@@ -71,3 +74,22 @@ message WatchSeatChangesRequest {
 }
 
 message WatchSeatChangesResponse {}
+
+message OfferWaitlistHoldRequest {
+  string session_id = 1;
+  string seat_id = 2;
+  string operation_id = 3;
+}
+
+message OfferWaitlistHoldResponse {
+  string hold_id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message WithdrawWaitlistOfferRequest {
+  string session_id = 1;
+  string seat_id = 2;
+  string operation_id = 3;
+}
+
+message WithdrawWaitlistOfferResponse {}

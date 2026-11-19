@@ -24,6 +24,10 @@ const (
 	ReservationService_ConfirmReservation_FullMethodName     = "/reservation.v1.ReservationService/ConfirmReservation"
 	ReservationService_ListReservations_FullMethodName       = "/reservation.v1.ReservationService/ListReservations"
 	ReservationService_ReleaseReservationHold_FullMethodName = "/reservation.v1.ReservationService/ReleaseReservationHold"
+	ReservationService_JoinWaitlist_FullMethodName           = "/reservation.v1.ReservationService/JoinWaitlist"
+	ReservationService_LeaveWaitlist_FullMethodName          = "/reservation.v1.ReservationService/LeaveWaitlist"
+	ReservationService_ListWaitlist_FullMethodName           = "/reservation.v1.ReservationService/ListWaitlist"
+	ReservationService_WatchWaitlistChanges_FullMethodName   = "/reservation.v1.ReservationService/WatchWaitlistChanges"
 )
 
 // ReservationServiceClient is the client API for ReservationService service.
@@ -35,6 +39,10 @@ type ReservationServiceClient interface {
 	ConfirmReservation(ctx context.Context, in *ConfirmReservationRequest, opts ...grpc.CallOption) (*ConfirmReservationResponse, error)
 	ListReservations(ctx context.Context, in *ListReservationsRequest, opts ...grpc.CallOption) (*ListReservationsResponse, error)
 	ReleaseReservationHold(ctx context.Context, in *ReleaseReservationHoldRequest, opts ...grpc.CallOption) (*ReleaseReservationHoldResponse, error)
+	JoinWaitlist(ctx context.Context, in *JoinWaitlistRequest, opts ...grpc.CallOption) (*JoinWaitlistResponse, error)
+	LeaveWaitlist(ctx context.Context, in *LeaveWaitlistRequest, opts ...grpc.CallOption) (*LeaveWaitlistResponse, error)
+	ListWaitlist(ctx context.Context, in *ListWaitlistRequest, opts ...grpc.CallOption) (*ListWaitlistResponse, error)
+	WatchWaitlistChanges(ctx context.Context, in *WatchWaitlistChangesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchWaitlistChangesResponse], error)
 }
 
 type reservationServiceClient struct {
@@ -95,6 +103,55 @@ func (c *reservationServiceClient) ReleaseReservationHold(ctx context.Context, i
 	return out, nil
 }
 
+func (c *reservationServiceClient) JoinWaitlist(ctx context.Context, in *JoinWaitlistRequest, opts ...grpc.CallOption) (*JoinWaitlistResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(JoinWaitlistResponse)
+	err := c.cc.Invoke(ctx, ReservationService_JoinWaitlist_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *reservationServiceClient) LeaveWaitlist(ctx context.Context, in *LeaveWaitlistRequest, opts ...grpc.CallOption) (*LeaveWaitlistResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LeaveWaitlistResponse)
+	err := c.cc.Invoke(ctx, ReservationService_LeaveWaitlist_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *reservationServiceClient) ListWaitlist(ctx context.Context, in *ListWaitlistRequest, opts ...grpc.CallOption) (*ListWaitlistResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListWaitlistResponse)
+	err := c.cc.Invoke(ctx, ReservationService_ListWaitlist_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *reservationServiceClient) WatchWaitlistChanges(ctx context.Context, in *WatchWaitlistChangesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchWaitlistChangesResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ReservationService_ServiceDesc.Streams[0], ReservationService_WatchWaitlistChanges_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchWaitlistChangesRequest, WatchWaitlistChangesResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ReservationService_WatchWaitlistChangesClient = grpc.ServerStreamingClient[WatchWaitlistChangesResponse]
+
 // ReservationServiceServer is the server API for ReservationService service.
 // All implementations must embed UnimplementedReservationServiceServer
 // for forward compatibility.
@@ -104,6 +161,10 @@ type ReservationServiceServer interface {
 	ConfirmReservation(context.Context, *ConfirmReservationRequest) (*ConfirmReservationResponse, error)
 	ListReservations(context.Context, *ListReservationsRequest) (*ListReservationsResponse, error)
 	ReleaseReservationHold(context.Context, *ReleaseReservationHoldRequest) (*ReleaseReservationHoldResponse, error)
+	JoinWaitlist(context.Context, *JoinWaitlistRequest) (*JoinWaitlistResponse, error)
+	LeaveWaitlist(context.Context, *LeaveWaitlistRequest) (*LeaveWaitlistResponse, error)
+	ListWaitlist(context.Context, *ListWaitlistRequest) (*ListWaitlistResponse, error)
+	WatchWaitlistChanges(*WatchWaitlistChangesRequest, grpc.ServerStreamingServer[WatchWaitlistChangesResponse]) error
 	mustEmbedUnimplementedReservationServiceServer()
 }
 
@@ -128,6 +189,18 @@ func (UnimplementedReservationServiceServer) ListReservations(context.Context, *
 }
 func (UnimplementedReservationServiceServer) ReleaseReservationHold(context.Context, *ReleaseReservationHoldRequest) (*ReleaseReservationHoldResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReleaseReservationHold not implemented")
+}
+func (UnimplementedReservationServiceServer) JoinWaitlist(context.Context, *JoinWaitlistRequest) (*JoinWaitlistResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method JoinWaitlist not implemented")
+}
+func (UnimplementedReservationServiceServer) LeaveWaitlist(context.Context, *LeaveWaitlistRequest) (*LeaveWaitlistResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method LeaveWaitlist not implemented")
+}
+func (UnimplementedReservationServiceServer) ListWaitlist(context.Context, *ListWaitlistRequest) (*ListWaitlistResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListWaitlist not implemented")
+}
+func (UnimplementedReservationServiceServer) WatchWaitlistChanges(*WatchWaitlistChangesRequest, grpc.ServerStreamingServer[WatchWaitlistChangesResponse]) error {
+	return status.Error(codes.Unimplemented, "method WatchWaitlistChanges not implemented")
 }
 func (UnimplementedReservationServiceServer) mustEmbedUnimplementedReservationServiceServer() {}
 func (UnimplementedReservationServiceServer) testEmbeddedByValue()                            {}
@@ -240,6 +313,71 @@ func _ReservationService_ReleaseReservationHold_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ReservationService_JoinWaitlist_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(JoinWaitlistRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ReservationServiceServer).JoinWaitlist(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ReservationService_JoinWaitlist_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ReservationServiceServer).JoinWaitlist(ctx, req.(*JoinWaitlistRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ReservationService_LeaveWaitlist_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LeaveWaitlistRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ReservationServiceServer).LeaveWaitlist(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ReservationService_LeaveWaitlist_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ReservationServiceServer).LeaveWaitlist(ctx, req.(*LeaveWaitlistRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ReservationService_ListWaitlist_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListWaitlistRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ReservationServiceServer).ListWaitlist(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ReservationService_ListWaitlist_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ReservationServiceServer).ListWaitlist(ctx, req.(*ListWaitlistRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ReservationService_WatchWaitlistChanges_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchWaitlistChangesRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(ReservationServiceServer).WatchWaitlistChanges(m, &grpc.GenericServerStream[WatchWaitlistChangesRequest, WatchWaitlistChangesResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ReservationService_WatchWaitlistChangesServer = grpc.ServerStreamingServer[WatchWaitlistChangesResponse]
+
 // ReservationService_ServiceDesc is the grpc.ServiceDesc for ReservationService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -267,7 +405,25 @@ var ReservationService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "ReleaseReservationHold",
 			Handler:    _ReservationService_ReleaseReservationHold_Handler,
 		},
+		{
+			MethodName: "JoinWaitlist",
+			Handler:    _ReservationService_JoinWaitlist_Handler,
+		},
+		{
+			MethodName: "LeaveWaitlist",
+			Handler:    _ReservationService_LeaveWaitlist_Handler,
+		},
+		{
+			MethodName: "ListWaitlist",
+			Handler:    _ReservationService_ListWaitlist_Handler,
+		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "WatchWaitlistChanges",
+			Handler:       _ReservationService_WatchWaitlistChanges_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "reservation/v1/reservation.proto",
 }

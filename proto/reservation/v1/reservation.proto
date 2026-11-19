@@ -12,6 +12,10 @@ service ReservationService {
   rpc ConfirmReservation(ConfirmReservationRequest) returns (ConfirmReservationResponse);
   rpc ListReservations(ListReservationsRequest) returns (ListReservationsResponse);
   rpc ReleaseReservationHold(ReleaseReservationHoldRequest) returns (ReleaseReservationHoldResponse);
+  rpc JoinWaitlist(JoinWaitlistRequest) returns (JoinWaitlistResponse);
+  rpc LeaveWaitlist(LeaveWaitlistRequest) returns (LeaveWaitlistResponse);
+  rpc ListWaitlist(ListWaitlistRequest) returns (ListWaitlistResponse);
+  rpc WatchWaitlistChanges(WatchWaitlistChangesRequest) returns (stream WatchWaitlistChangesResponse);
 }
 
 enum ReservationState {
@@ -75,3 +79,51 @@ message ReleaseReservationHoldRequest {
 message ReleaseReservationHoldResponse {
   Reservation reservation = 1;
 }
+
+enum WaitlistState {
+  WAITLIST_STATE_UNSPECIFIED = 0;
+  WAITLIST_STATE_WAITING = 1;
+  WAITLIST_STATE_OFFERED = 2;
+  WAITLIST_STATE_WITHDRAWN = 3;
+  WAITLIST_STATE_CLOSED = 4;
+}
+
+message WaitlistEntry {
+  string id = 1;
+  string seat_id = 2;
+  WaitlistState state = 3;
+}
+
+message JoinWaitlistRequest {
+  string session_id = 1;
+  string seat_id = 2;
+  string customer_id = 3;
+}
+
+message JoinWaitlistResponse {
+  WaitlistEntry entry = 1;
+}
+
+message LeaveWaitlistRequest {
+  string id = 1;
+  string customer_id = 2;
+}
+
+message LeaveWaitlistResponse {
+  WaitlistEntry entry = 1;
+}
+
+message ListWaitlistRequest {
+  string session_id = 1;
+  string customer_id = 2;
+}
+
+message ListWaitlistResponse {
+  repeated WaitlistEntry entries = 1;
+}
+
+message WatchWaitlistChangesRequest {
+  string session_id = 1;
+}
+
+message WatchWaitlistChangesResponse {}

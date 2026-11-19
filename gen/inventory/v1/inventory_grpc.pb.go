@@ -19,11 +19,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SeatInventoryService_ListSeats_FullMethodName        = "/inventory.v1.SeatInventoryService/ListSeats"
-	SeatInventoryService_HoldSeat_FullMethodName         = "/inventory.v1.SeatInventoryService/HoldSeat"
-	SeatInventoryService_ConfirmSeat_FullMethodName      = "/inventory.v1.SeatInventoryService/ConfirmSeat"
-	SeatInventoryService_ReleaseHold_FullMethodName      = "/inventory.v1.SeatInventoryService/ReleaseHold"
-	SeatInventoryService_WatchSeatChanges_FullMethodName = "/inventory.v1.SeatInventoryService/WatchSeatChanges"
+	SeatInventoryService_ListSeats_FullMethodName             = "/inventory.v1.SeatInventoryService/ListSeats"
+	SeatInventoryService_HoldSeat_FullMethodName              = "/inventory.v1.SeatInventoryService/HoldSeat"
+	SeatInventoryService_ConfirmSeat_FullMethodName           = "/inventory.v1.SeatInventoryService/ConfirmSeat"
+	SeatInventoryService_ReleaseHold_FullMethodName           = "/inventory.v1.SeatInventoryService/ReleaseHold"
+	SeatInventoryService_WatchSeatChanges_FullMethodName      = "/inventory.v1.SeatInventoryService/WatchSeatChanges"
+	SeatInventoryService_OfferWaitlistHold_FullMethodName     = "/inventory.v1.SeatInventoryService/OfferWaitlistHold"
+	SeatInventoryService_WithdrawWaitlistOffer_FullMethodName = "/inventory.v1.SeatInventoryService/WithdrawWaitlistOffer"
 )
 
 // SeatInventoryServiceClient is the client API for SeatInventoryService service.
@@ -37,6 +39,9 @@ type SeatInventoryServiceClient interface {
 	ReleaseHold(ctx context.Context, in *ReleaseHoldRequest, opts ...grpc.CallOption) (*ReleaseHoldResponse, error)
 	// The first notification and all subsequent ones invalidate the session snapshot.
 	WatchSeatChanges(ctx context.Context, in *WatchSeatChangesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchSeatChangesResponse], error)
+	// A busy seat can be tried again with the same operation ID; a successful offer is replayable.
+	OfferWaitlistHold(ctx context.Context, in *OfferWaitlistHoldRequest, opts ...grpc.CallOption) (*OfferWaitlistHoldResponse, error)
+	WithdrawWaitlistOffer(ctx context.Context, in *WithdrawWaitlistOfferRequest, opts ...grpc.CallOption) (*WithdrawWaitlistOfferResponse, error)
 }
 
 type seatInventoryServiceClient struct {
@@ -106,6 +111,26 @@ func (c *seatInventoryServiceClient) WatchSeatChanges(ctx context.Context, in *W
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type SeatInventoryService_WatchSeatChangesClient = grpc.ServerStreamingClient[WatchSeatChangesResponse]
 
+func (c *seatInventoryServiceClient) OfferWaitlistHold(ctx context.Context, in *OfferWaitlistHoldRequest, opts ...grpc.CallOption) (*OfferWaitlistHoldResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OfferWaitlistHoldResponse)
+	err := c.cc.Invoke(ctx, SeatInventoryService_OfferWaitlistHold_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *seatInventoryServiceClient) WithdrawWaitlistOffer(ctx context.Context, in *WithdrawWaitlistOfferRequest, opts ...grpc.CallOption) (*WithdrawWaitlistOfferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WithdrawWaitlistOfferResponse)
+	err := c.cc.Invoke(ctx, SeatInventoryService_WithdrawWaitlistOffer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SeatInventoryServiceServer is the server API for SeatInventoryService service.
 // All implementations must embed UnimplementedSeatInventoryServiceServer
 // for forward compatibility.
@@ -117,6 +142,9 @@ type SeatInventoryServiceServer interface {
 	ReleaseHold(context.Context, *ReleaseHoldRequest) (*ReleaseHoldResponse, error)
 	// The first notification and all subsequent ones invalidate the session snapshot.
 	WatchSeatChanges(*WatchSeatChangesRequest, grpc.ServerStreamingServer[WatchSeatChangesResponse]) error
+	// A busy seat can be tried again with the same operation ID; a successful offer is replayable.
+	OfferWaitlistHold(context.Context, *OfferWaitlistHoldRequest) (*OfferWaitlistHoldResponse, error)
+	WithdrawWaitlistOffer(context.Context, *WithdrawWaitlistOfferRequest) (*WithdrawWaitlistOfferResponse, error)
 	mustEmbedUnimplementedSeatInventoryServiceServer()
 }
 
@@ -141,6 +169,12 @@ func (UnimplementedSeatInventoryServiceServer) ReleaseHold(context.Context, *Rel
 }
 func (UnimplementedSeatInventoryServiceServer) WatchSeatChanges(*WatchSeatChangesRequest, grpc.ServerStreamingServer[WatchSeatChangesResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchSeatChanges not implemented")
+}
+func (UnimplementedSeatInventoryServiceServer) OfferWaitlistHold(context.Context, *OfferWaitlistHoldRequest) (*OfferWaitlistHoldResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method OfferWaitlistHold not implemented")
+}
+func (UnimplementedSeatInventoryServiceServer) WithdrawWaitlistOffer(context.Context, *WithdrawWaitlistOfferRequest) (*WithdrawWaitlistOfferResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method WithdrawWaitlistOffer not implemented")
 }
 func (UnimplementedSeatInventoryServiceServer) mustEmbedUnimplementedSeatInventoryServiceServer() {}
 func (UnimplementedSeatInventoryServiceServer) testEmbeddedByValue()                              {}
@@ -246,6 +280,42 @@ func _SeatInventoryService_WatchSeatChanges_Handler(srv interface{}, stream grpc
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type SeatInventoryService_WatchSeatChangesServer = grpc.ServerStreamingServer[WatchSeatChangesResponse]
 
+func _SeatInventoryService_OfferWaitlistHold_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OfferWaitlistHoldRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SeatInventoryServiceServer).OfferWaitlistHold(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SeatInventoryService_OfferWaitlistHold_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SeatInventoryServiceServer).OfferWaitlistHold(ctx, req.(*OfferWaitlistHoldRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SeatInventoryService_WithdrawWaitlistOffer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WithdrawWaitlistOfferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SeatInventoryServiceServer).WithdrawWaitlistOffer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SeatInventoryService_WithdrawWaitlistOffer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SeatInventoryServiceServer).WithdrawWaitlistOffer(ctx, req.(*WithdrawWaitlistOfferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SeatInventoryService_ServiceDesc is the grpc.ServiceDesc for SeatInventoryService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -268,6 +338,14 @@ var SeatInventoryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReleaseHold",
 			Handler:    _SeatInventoryService_ReleaseHold_Handler,
+		},
+		{
+			MethodName: "OfferWaitlistHold",
+			Handler:    _SeatInventoryService_OfferWaitlistHold_Handler,
+		},
+		{
+			MethodName: "WithdrawWaitlistOffer",
+			Handler:    _SeatInventoryService_WithdrawWaitlistOffer_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

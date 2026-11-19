@@ -614,6 +614,214 @@ func (*WatchSeatChangesResponse) Descriptor() ([]byte, []int) {
 	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{10}
 }
 
+type OfferWaitlistHoldRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	SeatId        string                 `protobuf:"bytes,2,opt,name=seat_id,json=seatId,proto3" json:"seat_id,omitempty"`
+	OperationId   string                 `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OfferWaitlistHoldRequest) Reset() {
+	*x = OfferWaitlistHoldRequest{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OfferWaitlistHoldRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OfferWaitlistHoldRequest) ProtoMessage() {}
+
+func (x *OfferWaitlistHoldRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OfferWaitlistHoldRequest.ProtoReflect.Descriptor instead.
+func (*OfferWaitlistHoldRequest) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *OfferWaitlistHoldRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *OfferWaitlistHoldRequest) GetSeatId() string {
+	if x != nil {
+		return x.SeatId
+	}
+	return ""
+}
+
+func (x *OfferWaitlistHoldRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+type OfferWaitlistHoldResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	HoldId        string                 `protobuf:"bytes,1,opt,name=hold_id,json=holdId,proto3" json:"hold_id,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OfferWaitlistHoldResponse) Reset() {
+	*x = OfferWaitlistHoldResponse{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OfferWaitlistHoldResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OfferWaitlistHoldResponse) ProtoMessage() {}
+
+func (x *OfferWaitlistHoldResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OfferWaitlistHoldResponse.ProtoReflect.Descriptor instead.
+func (*OfferWaitlistHoldResponse) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *OfferWaitlistHoldResponse) GetHoldId() string {
+	if x != nil {
+		return x.HoldId
+	}
+	return ""
+}
+
+func (x *OfferWaitlistHoldResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+type WithdrawWaitlistOfferRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	SeatId        string                 `protobuf:"bytes,2,opt,name=seat_id,json=seatId,proto3" json:"seat_id,omitempty"`
+	OperationId   string                 `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WithdrawWaitlistOfferRequest) Reset() {
+	*x = WithdrawWaitlistOfferRequest{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WithdrawWaitlistOfferRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WithdrawWaitlistOfferRequest) ProtoMessage() {}
+
+func (x *WithdrawWaitlistOfferRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WithdrawWaitlistOfferRequest.ProtoReflect.Descriptor instead.
+func (*WithdrawWaitlistOfferRequest) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *WithdrawWaitlistOfferRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *WithdrawWaitlistOfferRequest) GetSeatId() string {
+	if x != nil {
+		return x.SeatId
+	}
+	return ""
+}
+
+func (x *WithdrawWaitlistOfferRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+type WithdrawWaitlistOfferResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WithdrawWaitlistOfferResponse) Reset() {
+	*x = WithdrawWaitlistOfferResponse{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WithdrawWaitlistOfferResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WithdrawWaitlistOfferResponse) ProtoMessage() {}
+
+func (x *WithdrawWaitlistOfferResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WithdrawWaitlistOfferResponse.ProtoReflect.Descriptor instead.
+func (*WithdrawWaitlistOfferResponse) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{14}
+}
+
 var File_inventory_v1_inventory_proto protoreflect.FileDescriptor
 
 const file_inventory_v1_inventory_proto_rawDesc = "" +
@@ -653,18 +861,35 @@ const file_inventory_v1_inventory_proto_rawDesc = "" +
 	"\x17WatchSeatChangesRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"\x1a\n" +
-	"\x18WatchSeatChangesResponse*m\n" +
+	"\x18WatchSeatChangesResponse\"u\n" +
+	"\x18OfferWaitlistHoldRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
+	"\aseat_id\x18\x02 \x01(\tR\x06seatId\x12!\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationId\"o\n" +
+	"\x19OfferWaitlistHoldResponse\x12\x17\n" +
+	"\ahold_id\x18\x01 \x01(\tR\x06holdId\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"y\n" +
+	"\x1cWithdrawWaitlistOfferRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
+	"\aseat_id\x18\x02 \x01(\tR\x06seatId\x12!\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationId\"\x1f\n" +
+	"\x1dWithdrawWaitlistOfferResponse*m\n" +
 	"\tSeatState\x12\x1a\n" +
 	"\x16SEAT_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SEAT_STATE_AVAILABLE\x10\x01\x12\x13\n" +
 	"\x0fSEAT_STATE_HELD\x10\x02\x12\x15\n" +
-	"\x11SEAT_STATE_BOOKED\x10\x032\xbc\x03\n" +
+	"\x11SEAT_STATE_BOOKED\x10\x032\x94\x05\n" +
 	"\x14SeatInventoryService\x12L\n" +
 	"\tListSeats\x12\x1e.inventory.v1.ListSeatsRequest\x1a\x1f.inventory.v1.ListSeatsResponse\x12I\n" +
 	"\bHoldSeat\x12\x1d.inventory.v1.HoldSeatRequest\x1a\x1e.inventory.v1.HoldSeatResponse\x12R\n" +
 	"\vConfirmSeat\x12 .inventory.v1.ConfirmSeatRequest\x1a!.inventory.v1.ConfirmSeatResponse\x12R\n" +
 	"\vReleaseHold\x12 .inventory.v1.ReleaseHoldRequest\x1a!.inventory.v1.ReleaseHoldResponse\x12c\n" +
-	"\x10WatchSeatChanges\x12%.inventory.v1.WatchSeatChangesRequest\x1a&.inventory.v1.WatchSeatChangesResponse0\x01B;Z9example.com/seat-reservation/gen/inventory/v1;inventoryv1b\x06proto3"
+	"\x10WatchSeatChanges\x12%.inventory.v1.WatchSeatChangesRequest\x1a&.inventory.v1.WatchSeatChangesResponse0\x01\x12d\n" +
+	"\x11OfferWaitlistHold\x12&.inventory.v1.OfferWaitlistHoldRequest\x1a'.inventory.v1.OfferWaitlistHoldResponse\x12p\n" +
+	"\x15WithdrawWaitlistOffer\x12*.inventory.v1.WithdrawWaitlistOfferRequest\x1a+.inventory.v1.WithdrawWaitlistOfferResponseB;Z9example.com/seat-reservation/gen/inventory/v1;inventoryv1b\x06proto3"
 
 var (
 	file_inventory_v1_inventory_proto_rawDescOnce sync.Once
@@ -679,43 +904,52 @@ func file_inventory_v1_inventory_proto_rawDescGZIP() []byte {
 }
 
 var file_inventory_v1_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_inventory_v1_inventory_proto_goTypes = []any{
-	(SeatState)(0),                   // 0: inventory.v1.SeatState
-	(*Seat)(nil),                     // 1: inventory.v1.Seat
-	(*ListSeatsRequest)(nil),         // 2: inventory.v1.ListSeatsRequest
-	(*ListSeatsResponse)(nil),        // 3: inventory.v1.ListSeatsResponse
-	(*HoldSeatRequest)(nil),          // 4: inventory.v1.HoldSeatRequest
-	(*HoldSeatResponse)(nil),         // 5: inventory.v1.HoldSeatResponse
-	(*ConfirmSeatRequest)(nil),       // 6: inventory.v1.ConfirmSeatRequest
-	(*ConfirmSeatResponse)(nil),      // 7: inventory.v1.ConfirmSeatResponse
-	(*ReleaseHoldRequest)(nil),       // 8: inventory.v1.ReleaseHoldRequest
-	(*ReleaseHoldResponse)(nil),      // 9: inventory.v1.ReleaseHoldResponse
-	(*WatchSeatChangesRequest)(nil),  // 10: inventory.v1.WatchSeatChangesRequest
-	(*WatchSeatChangesResponse)(nil), // 11: inventory.v1.WatchSeatChangesResponse
-	(*timestamppb.Timestamp)(nil),    // 12: google.protobuf.Timestamp
+	(SeatState)(0),                        // 0: inventory.v1.SeatState
+	(*Seat)(nil),                          // 1: inventory.v1.Seat
+	(*ListSeatsRequest)(nil),              // 2: inventory.v1.ListSeatsRequest
+	(*ListSeatsResponse)(nil),             // 3: inventory.v1.ListSeatsResponse
+	(*HoldSeatRequest)(nil),               // 4: inventory.v1.HoldSeatRequest
+	(*HoldSeatResponse)(nil),              // 5: inventory.v1.HoldSeatResponse
+	(*ConfirmSeatRequest)(nil),            // 6: inventory.v1.ConfirmSeatRequest
+	(*ConfirmSeatResponse)(nil),           // 7: inventory.v1.ConfirmSeatResponse
+	(*ReleaseHoldRequest)(nil),            // 8: inventory.v1.ReleaseHoldRequest
+	(*ReleaseHoldResponse)(nil),           // 9: inventory.v1.ReleaseHoldResponse
+	(*WatchSeatChangesRequest)(nil),       // 10: inventory.v1.WatchSeatChangesRequest
+	(*WatchSeatChangesResponse)(nil),      // 11: inventory.v1.WatchSeatChangesResponse
+	(*OfferWaitlistHoldRequest)(nil),      // 12: inventory.v1.OfferWaitlistHoldRequest
+	(*OfferWaitlistHoldResponse)(nil),     // 13: inventory.v1.OfferWaitlistHoldResponse
+	(*WithdrawWaitlistOfferRequest)(nil),  // 14: inventory.v1.WithdrawWaitlistOfferRequest
+	(*WithdrawWaitlistOfferResponse)(nil), // 15: inventory.v1.WithdrawWaitlistOfferResponse
+	(*timestamppb.Timestamp)(nil),         // 16: google.protobuf.Timestamp
 }
 var file_inventory_v1_inventory_proto_depIdxs = []int32{
 	0,  // 0: inventory.v1.Seat.state:type_name -> inventory.v1.SeatState
 	1,  // 1: inventory.v1.ListSeatsResponse.seats:type_name -> inventory.v1.Seat
 	1,  // 2: inventory.v1.HoldSeatResponse.seat:type_name -> inventory.v1.Seat
-	12, // 3: inventory.v1.HoldSeatResponse.expires_at:type_name -> google.protobuf.Timestamp
+	16, // 3: inventory.v1.HoldSeatResponse.expires_at:type_name -> google.protobuf.Timestamp
 	1,  // 4: inventory.v1.ConfirmSeatResponse.seat:type_name -> inventory.v1.Seat
-	2,  // 5: inventory.v1.SeatInventoryService.ListSeats:input_type -> inventory.v1.ListSeatsRequest
-	4,  // 6: inventory.v1.SeatInventoryService.HoldSeat:input_type -> inventory.v1.HoldSeatRequest
-	6,  // 7: inventory.v1.SeatInventoryService.ConfirmSeat:input_type -> inventory.v1.ConfirmSeatRequest
-	8,  // 8: inventory.v1.SeatInventoryService.ReleaseHold:input_type -> inventory.v1.ReleaseHoldRequest
-	10, // 9: inventory.v1.SeatInventoryService.WatchSeatChanges:input_type -> inventory.v1.WatchSeatChangesRequest
-	3,  // 10: inventory.v1.SeatInventoryService.ListSeats:output_type -> inventory.v1.ListSeatsResponse
-	5,  // 11: inventory.v1.SeatInventoryService.HoldSeat:output_type -> inventory.v1.HoldSeatResponse
-	7,  // 12: inventory.v1.SeatInventoryService.ConfirmSeat:output_type -> inventory.v1.ConfirmSeatResponse
-	9,  // 13: inventory.v1.SeatInventoryService.ReleaseHold:output_type -> inventory.v1.ReleaseHoldResponse
-	11, // 14: inventory.v1.SeatInventoryService.WatchSeatChanges:output_type -> inventory.v1.WatchSeatChangesResponse
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	16, // 5: inventory.v1.OfferWaitlistHoldResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 6: inventory.v1.SeatInventoryService.ListSeats:input_type -> inventory.v1.ListSeatsRequest
+	4,  // 7: inventory.v1.SeatInventoryService.HoldSeat:input_type -> inventory.v1.HoldSeatRequest
+	6,  // 8: inventory.v1.SeatInventoryService.ConfirmSeat:input_type -> inventory.v1.ConfirmSeatRequest
+	8,  // 9: inventory.v1.SeatInventoryService.ReleaseHold:input_type -> inventory.v1.ReleaseHoldRequest
+	10, // 10: inventory.v1.SeatInventoryService.WatchSeatChanges:input_type -> inventory.v1.WatchSeatChangesRequest
+	12, // 11: inventory.v1.SeatInventoryService.OfferWaitlistHold:input_type -> inventory.v1.OfferWaitlistHoldRequest
+	14, // 12: inventory.v1.SeatInventoryService.WithdrawWaitlistOffer:input_type -> inventory.v1.WithdrawWaitlistOfferRequest
+	3,  // 13: inventory.v1.SeatInventoryService.ListSeats:output_type -> inventory.v1.ListSeatsResponse
+	5,  // 14: inventory.v1.SeatInventoryService.HoldSeat:output_type -> inventory.v1.HoldSeatResponse
+	7,  // 15: inventory.v1.SeatInventoryService.ConfirmSeat:output_type -> inventory.v1.ConfirmSeatResponse
+	9,  // 16: inventory.v1.SeatInventoryService.ReleaseHold:output_type -> inventory.v1.ReleaseHoldResponse
+	11, // 17: inventory.v1.SeatInventoryService.WatchSeatChanges:output_type -> inventory.v1.WatchSeatChangesResponse
+	13, // 18: inventory.v1.SeatInventoryService.OfferWaitlistHold:output_type -> inventory.v1.OfferWaitlistHoldResponse
+	15, // 19: inventory.v1.SeatInventoryService.WithdrawWaitlistOffer:output_type -> inventory.v1.WithdrawWaitlistOfferResponse
+	13, // [13:20] is the sub-list for method output_type
+	6,  // [6:13] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_inventory_v1_inventory_proto_init() }
@@ -729,7 +963,7 @@ func file_inventory_v1_inventory_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_inventory_v1_inventory_proto_rawDesc), len(file_inventory_v1_inventory_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
