@@ -15,9 +15,9 @@ A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and
 
 - Two fixed sessions (Matinee and Evening), each with its own seeded seat map and reservations.
 - View available, held, and booked seats. Hold an available seat for a limited time, then confirm it or release it before expiry. Unconfirmed holds also expire automatically; confirmed reservations cannot be released.
-- Show the current user's reservations and hold countdown. The server, not the browser countdown, decides when a hold expires.
+- Show the current user's holds, bookings, and countdown directly on the seat map. The server, not the browser countdown, decides when a hold expires.
 - Push seat-map changes to other browsers in the same session. After reconnecting, refresh the map even if some notifications were missed.
-- In either session, use Join queue directly on any seat held by another customer. Your waitlist shows your entries and lets you leave a queue. After release or expiry, the first waiting customer gets a 30-second hold. Release an active offer from Your reservations. Booking closes only that seat's queue.
+- Join or leave a queue directly from its seat. After release or expiry, the first waiting customer sees a 30-second offer on that tile and can confirm or release it there. Booking closes only that seat's queue.
 
 Out of scope: payments, production authentication, multi-replica deployment, durable notification replay, and Web3 ticket issuance. Demo customer IDs are supplied by the client; they are not authenticated identities.
 
@@ -97,7 +97,7 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 - `buf lint`, `buf generate`: lint and regenerate Protobuf code with `protoc-gen-go` and `protoc-gen-go-grpc` on `PATH`.
 - `go run github.com/99designs/gqlgen@v0.17.95 generate`: regenerate GraphQL code after a schema change.
 - `go test -race ./...`: run the Go tests. Set `INVENTORY_TEST_DSN` and/or `RESERVATION_TEST_DSN` to include PostgreSQL integration tests; those accounts need permission to create their own temporary schemas.
-- `node --test tests/browser/*.test.mjs`: exercise reconnect, snapshot refresh, and waitlist button states.
+- `node --test tests/browser/*.test.mjs`: exercise reconnect, snapshot refresh, and seat-tile states.
 - `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This changes bookings in both sessions. The end-to-end test needs Node 22 or later.
 
 ## Acceptance Criteria
