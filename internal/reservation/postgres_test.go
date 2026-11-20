@@ -110,15 +110,22 @@ func newPostgresReservationClient(t *testing.T, ctx context.Context, cfg *pgxpoo
 
 func newReservationTestDatabase(t *testing.T) *pgxpool.Config {
 	t.Helper()
-	dsn := os.Getenv("RESERVATION_TEST_DSN")
+
+	return newServiceTestDatabase(t, "reservation", "RESERVATION_TEST_DSN")
+}
+
+func newServiceTestDatabase(t *testing.T, service, dsnEnv string) *pgxpool.Config {
+	t.Helper()
+
+	dsn := os.Getenv(dsnEnv)
 	if dsn == "" {
-		t.Skip("set RESERVATION_TEST_DSN to run PostgreSQL integration tests")
+		t.Skipf("set %s to run PostgreSQL integration tests", dsnEnv)
 	}
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		t.Fatal("invalid RESERVATION_TEST_DSN")
+		t.Fatalf("invalid %s", dsnEnv)
 	}
-	const migrationsDir = "../../db/reservation"
+	migrationsDir := filepath.Join("../../db", service)
 	migrations, err := os.ReadDir(migrationsDir)
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +139,7 @@ func newReservationTestDatabase(t *testing.T) *pgxpool.Config {
 	}
 	t.Cleanup(admin.Close)
 
-	schema := "reservation_test_" + strings.ToLower(rand.Text())
+	schema := service + "_test_" + strings.ToLower(rand.Text())
 	identifier := pgx.Identifier{schema}.Sanitize()
 	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
 		t.Fatalf("create test schema: %v", err)
