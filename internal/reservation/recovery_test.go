@@ -30,26 +30,41 @@ func TestRecoverPendingHoldAfterReservationRestart(t *testing.T) {
 	seats := inventory.NewServerWithClock("demo", []string{"A12"}, func() time.Time {
 		return time.Now().Truncate(time.Microsecond)
 	})
-	var dropResponses atomic.Bool
-	dropResponses.Store(true)
+	var inventoryAvailable atomic.Bool
+	firstRecovery := make(chan string, 1)
 	type completedHold struct {
 		operationID string
 		response    *inventoryv1.HoldSeatResponse
 	}
 	completed := make(chan completedHold, 1)
 	inventoryConn := newConn(t, func(server *grpc.Server) {
-		inventoryv1.RegisterSeatInventoryServiceServer(server, &inventoryWithHoldHandler{
-			SeatInventoryServiceServer: seats,
-			hold: func(ctx context.Context, req *inventoryv1.HoldSeatRequest) (*inventoryv1.HoldSeatResponse, error) {
-				response, err := seats.HoldSeat(ctx, req)
-				if err != nil || !dropResponses.Load() {
-					return response, err
+		inventoryv1.RegisterSeatInventoryServiceServer(server, &inventoryWithRecoveryFault{
+			SeatInventoryServiceServer: &inventoryWithHoldHandler{
+				SeatInventoryServiceServer: seats,
+				hold: func(ctx context.Context, req *inventoryv1.HoldSeatRequest) (*inventoryv1.HoldSeatResponse, error) {
+					response, err := seats.HoldSeat(ctx, req)
+					if err != nil {
+						return nil, err
+					}
+					select {
+					case completed <- completedHold{operationID: req.GetOperationId(), response: response}:
+					default:
+					}
+
+					return nil, status.Error(codes.Unavailable, "injected lost hold response")
+				},
+			},
+			resolve: func(ctx context.Context, req *inventoryv1.ResolveHoldOutcomeRequest) (*inventoryv1.ResolveHoldOutcomeResponse, error) {
+				if !inventoryAvailable.Load() {
+					select {
+					case firstRecovery <- req.GetOperationId():
+					default:
+					}
+
+					return nil, status.Error(codes.Unavailable, "injected startup outage")
 				}
-				select {
-				case completed <- completedHold{operationID: req.GetOperationId(), response: response}:
-				default:
-				}
-				return nil, status.Error(codes.Unavailable, "injected lost hold response")
+
+				return seats.ResolveHoldOutcome(ctx, req)
 			},
 		})
 	})
@@ -81,24 +96,54 @@ func TestRecoverPendingHoldAfterReservationRestart(t *testing.T) {
 		t.Fatalf("pending intent ID = %q; want operation ID %q", pendingID, original.operationID)
 	}
 
-	t.Run("restart recovers the original hold", func(t *testing.T) {
-		dropResponses.Store(false)
+	t.Run("retry after startup outage recovers the original hold", func(t *testing.T) {
 		newPool, err := pgxpool.NewWithConfig(ctx, cfg.Copy())
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(newPool.Close)
 		service := reservation.NewPostgresServer(inventoryClient, newPool)
-		if err := service.RecoverPendingHolds(ctx); err != nil {
-			t.Fatalf("recover pending holds: %v", err)
-		}
 		conn := newConn(t, func(server *grpc.Server) {
 			reservationv1.RegisterReservationServiceServer(server, service)
 		})
 		client := reservationv1.NewReservationServiceClient(conn)
-		response, err := client.GetReservation(ctx, &reservationv1.GetReservationRequest{
-			ReservationId: pendingID, CustomerId: "alice",
+		watch, err := client.WatchWaitlistChanges(ctx, &reservationv1.WatchWaitlistChangesRequest{SessionId: "demo"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := watch.Recv(); err != nil {
+			t.Fatalf("receive initial invalidation: %v", err)
+		}
+
+		workerCtx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+
+			service.RunHoldRecovery(workerCtx)
+		}()
+		t.Cleanup(func() {
+			stop()
+			<-done
 		})
+		select {
+		case operationID := <-firstRecovery:
+			if operationID != pendingID {
+				t.Fatalf("first recovery used operation ID %q; want %q", operationID, pendingID)
+			}
+		case <-ctx.Done():
+			t.Fatal("startup recovery did not attempt to resolve the intent")
+		}
+
+		request := &reservationv1.GetReservationRequest{ReservationId: pendingID, CustomerId: "alice"}
+		if _, err := client.GetReservation(ctx, request); status.Code(err) != codes.NotFound {
+			t.Fatalf("Reservation should serve reads during the outage, but hide the intent: %v", err)
+		}
+		inventoryAvailable.Store(true)
+		if _, err := watch.Recv(); err != nil {
+			t.Fatalf("no invalidation after background recovery: %v", err)
+		}
+		response, err := client.GetReservation(ctx, request)
 		if err != nil {
 			t.Fatalf("get recovered reservation: %v", err)
 		}
@@ -119,5 +164,18 @@ func TestRecoverPendingHoldAfterReservationRestart(t *testing.T) {
 		if holdID != original.response.GetHoldId() || pending {
 			t.Fatalf("hold ID = %q, pending = %t; want original hold %q and no pending intent", holdID, pending, original.response.GetHoldId())
 		}
+		list, err := client.ListReservations(ctx, &reservationv1.ListReservationsRequest{SessionId: "demo", CustomerId: "alice"})
+		if err != nil || len(list.GetReservations()) != 1 {
+			t.Fatalf("recovery should produce exactly one reservation: %v, %v", list, err)
+		}
 	})
+}
+
+type inventoryWithRecoveryFault struct {
+	inventoryv1.SeatInventoryServiceServer
+	resolve func(context.Context, *inventoryv1.ResolveHoldOutcomeRequest) (*inventoryv1.ResolveHoldOutcomeResponse, error)
+}
+
+func (s *inventoryWithRecoveryFault) ResolveHoldOutcome(ctx context.Context, req *inventoryv1.ResolveHoldOutcomeRequest) (*inventoryv1.ResolveHoldOutcomeResponse, error) {
+	return s.resolve(ctx, req)
 }
