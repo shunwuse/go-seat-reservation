@@ -18,7 +18,7 @@ func watchSeatChanges(ctx context.Context, inventory inventoryv1.SeatInventorySe
 	})
 }
 
-func watchWaitlistChanges(ctx context.Context, reservation reservationv1.ReservationServiceClient, hub *SeatUpdates) {
+func watchReservationChanges(ctx context.Context, reservation reservationv1.ReservationServiceClient, hub *SeatUpdates) {
 	watchInvalidations(ctx, hub, func(ctx context.Context) (grpc.ServerStreamingClient[reservationv1.WatchWaitlistChangesResponse], error) {
 		return reservation.WatchWaitlistChanges(ctx, &reservationv1.WatchWaitlistChangesRequest{SessionId: hub.sessionID})
 	})

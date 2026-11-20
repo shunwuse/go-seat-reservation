@@ -8,7 +8,7 @@ import (
 	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 )
 
-// SessionUpdates bridges an Inventory stream to the WebSocket hub for each session.
+// SessionUpdates bridges service invalidations to the WebSocket hub for each session.
 type SessionUpdates struct {
 	hubs map[string]*SeatUpdates
 }
@@ -34,9 +34,9 @@ func (s *SessionUpdates) StartWatching(ctx context.Context, inventory inventoryv
 	}
 }
 
-func (s *SessionUpdates) StartWatchingWaitlist(ctx context.Context, reservation reservationv1.ReservationServiceClient) {
+func (s *SessionUpdates) StartWatchingReservations(ctx context.Context, reservation reservationv1.ReservationServiceClient) {
 	for _, hub := range s.hubs {
-		go watchWaitlistChanges(ctx, reservation, hub)
+		go watchReservationChanges(ctx, reservation, hub)
 	}
 }
 

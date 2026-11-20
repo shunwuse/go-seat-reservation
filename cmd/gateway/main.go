@@ -85,7 +85,7 @@ func main() {
 	defer cancel()
 
 	updates.StartWatching(ctx, inventoryClient)
-	updates.StartWatchingWaitlist(ctx, reservationClient)
+	updates.StartWatchingReservations(ctx, reservationClient)
 
 	log.Printf("gateway HTTP server listening on %s", listener.Addr())
 

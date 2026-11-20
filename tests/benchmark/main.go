@@ -81,7 +81,7 @@ func main() {
 	} else {
 		updates.StartWatching(ctx, inventoryClient)
 	}
-	updates.StartWatchingWaitlist(ctx, reservationClient)
+	updates.StartWatchingReservations(ctx, reservationClient)
 	resolver := gateway.NewResolver(inventoryClient, reservationClient, updates.Notify)
 
 	mux := http.NewServeMux()
