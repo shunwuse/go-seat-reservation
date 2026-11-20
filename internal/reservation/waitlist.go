@@ -34,7 +34,7 @@ func (s *Server) JoinWaitlist(ctx context.Context, req *reservationv1.JoinWaitli
 		return nil, status.Error(codes.InvalidArgument, "session_id and seat_id are required")
 	}
 
-	unlock, err := s.waitlistLocks.acquire(ctx, seatKey{sessionID: sessionID, seatID: seatID})
+	unlock, err := s.seatGuards.acquire(ctx, seatKey{sessionID: sessionID, seatID: seatID})
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func (s *Server) JoinWaitlist(ctx context.Context, req *reservationv1.JoinWaitli
 	// A database commit can succeed even when the caller loses the response.
 	// Wake the worker before unlocking in either case so it checks durable state.
 	defer s.waitlistWake.Notify()
-	defer s.waitlistHub(sessionID).Notify()
+	defer s.reservationHub(sessionID).Notify()
 
 	entry.position, err = s.store.addWaiter(ctx, entry)
 	if err != nil {
@@ -69,8 +69,8 @@ func (s *Server) JoinWaitlist(ctx context.Context, req *reservationv1.JoinWaitli
 }
 
 func (s *Server) checkEnrollment(ctx context.Context, sessionID, seatID, customerID string) error {
-	// Resolve older direct holds before admitting a waiter. Otherwise a startup
-	// recovery could replay an ambiguous direct hold ahead of the new queue.
+	// Resolve earlier direct holds under the seat lock before admitting a waiter.
+	// A delayed Hold must not allocate a seat ahead of the newly admitted queue.
 	intents, err := s.store.listHoldIntents(ctx)
 	if err != nil {
 		return err
@@ -126,7 +126,7 @@ func (s *Server) LeaveWaitlist(ctx context.Context, req *reservationv1.LeaveWait
 		return nil, status.Error(codes.NotFound, "waitlist entry not found")
 	}
 
-	unlock, err := s.waitlistLocks.acquire(ctx, entry.seat())
+	unlock, err := s.seatGuards.acquire(ctx, entry.seat())
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func (s *Server) withdrawWaitlistEntry(ctx context.Context, entry waitlistEntry)
 		return err
 	}
 
-	s.waitlistHub(entry.sessionID).Notify()
+	s.reservationHub(entry.sessionID).Notify()
 	s.waitlistWake.Notify()
 
 	return nil

@@ -9,22 +9,22 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func (s *Server) waitlistHub(sessionID string) *invalidation.Hub {
-	if hub, exists := s.waitlistChanges.Load(sessionID); exists {
+func (s *Server) reservationHub(sessionID string) *invalidation.Hub {
+	if hub, exists := s.reservationChanges.Load(sessionID); exists {
 		return hub.(*invalidation.Hub)
 	}
 
-	hub, _ := s.waitlistChanges.LoadOrStore(sessionID, &invalidation.Hub{})
+	hub, _ := s.reservationChanges.LoadOrStore(sessionID, &invalidation.Hub{})
 
 	return hub.(*invalidation.Hub)
 }
 
 func (s *Server) WatchWaitlistChanges(req *reservationv1.WatchWaitlistChangesRequest, stream grpc.ServerStreamingServer[reservationv1.WatchWaitlistChangesResponse]) error {
 	if !sessioncatalog.Contains(req.GetSessionId()) {
-		return status.Error(codes.NotFound, "waitlist is not enabled for this session")
+		return status.Error(codes.NotFound, "session not found")
 	}
 
-	changed, unsubscribe := s.waitlistHub(req.GetSessionId()).Subscribe()
+	changed, unsubscribe := s.reservationHub(req.GetSessionId()).Subscribe()
 	defer unsubscribe()
 
 	if err := stream.Send(&reservationv1.WatchWaitlistChangesResponse{}); err != nil {

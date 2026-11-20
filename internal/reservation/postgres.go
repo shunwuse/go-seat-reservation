@@ -75,6 +75,15 @@ func (p *postgresStore) listHoldIntents(ctx context.Context) ([]holdIntent, erro
 	return intents, nil
 }
 
+func (p *postgresStore) hasHoldIntent(ctx context.Context, id string) (bool, error) {
+	var exists bool
+	err := p.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM reservation_hold_intents WHERE reservation_id = $1)
+	`, id).Scan(&exists)
+
+	return exists, storageError(ctx, err)
+}
+
 func (p *postgresStore) finishHold(ctx context.Context, record reservationRecord) error {
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		if err := saveReservation(ctx, tx, record); err != nil {

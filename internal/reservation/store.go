@@ -33,6 +33,7 @@ type reservationStore interface {
 	list(ctx context.Context, sessionID, customerID string) ([]reservationRecord, error)
 	saveHoldIntent(ctx context.Context, intent holdIntent) error
 	listHoldIntents(ctx context.Context) ([]holdIntent, error)
+	hasHoldIntent(ctx context.Context, id string) (bool, error)
 	finishHold(ctx context.Context, record reservationRecord) error
 	discardHoldIntent(ctx context.Context, id string) error
 }
@@ -107,6 +108,15 @@ func (m *memoryStore) listHoldIntents(_ context.Context) ([]holdIntent, error) {
 	}
 
 	return intents, nil
+}
+
+func (m *memoryStore) hasHoldIntent(_ context.Context, id string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	_, exists := m.holdIntents[id]
+
+	return exists, nil
 }
 
 func (m *memoryStore) finishHold(_ context.Context, record reservationRecord) error {

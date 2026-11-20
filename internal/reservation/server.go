@@ -28,9 +28,9 @@ type Server struct {
 	inventory inventoryv1.SeatInventoryServiceClient
 	store     reservationStore
 
-	waitlistLocks   seatLocks
-	waitlistWake    invalidation.Hub
-	waitlistChanges sync.Map // session ID to *invalidation.Hub
+	seatGuards         seatLocks
+	waitlistWake       invalidation.Hub
+	reservationChanges sync.Map // session ID to *invalidation.Hub
 }
 
 func NewServer(inventory inventoryv1.SeatInventoryServiceClient) *Server {
@@ -44,7 +44,7 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 	}
 
 	seat := seatKey{sessionID: req.GetSessionId(), seatID: req.GetSeatId()}
-	unlock, err := s.waitlistLocks.acquire(ctx, seat)
+	unlock, err := s.seatGuards.acquire(ctx, seat)
 	if err != nil {
 		return nil, err
 	}

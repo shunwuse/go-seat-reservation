@@ -76,7 +76,7 @@ func (s *Server) promoteWaitlists(ctx context.Context) (bool, error) {
 }
 
 func (s *Server) offerNext(ctx context.Context, seat seatKey) error {
-	unlock, err := s.waitlistLocks.acquire(ctx, seat)
+	unlock, err := s.seatGuards.acquire(ctx, seat)
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (s *Server) offerNext(ctx context.Context, seat seatKey) error {
 		return err
 	}
 
-	s.waitlistHub(seat.sessionID).Notify()
+	s.reservationHub(seat.sessionID).Notify()
 
 	return nil
 }
