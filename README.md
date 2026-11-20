@@ -2,7 +2,7 @@
 
 A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and microservice design in one Go monorepo. Two people can try to hold the same seat, but only one succeeds. Everyone watching the session sees availability change without refreshing the page.
 
-**Status: v1 complete.** The browser can show live availability, hold seats, and confirm a reservation. Docker Compose runs the gateway, both Go services, and their PostgreSQL databases.
+**Status: v1 complete, with FIFO waitlists for all seats.** Docker Compose runs the gateway, both Go services, and their PostgreSQL databases.
 
 ## Goals
 
@@ -17,6 +17,7 @@ A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and
 - View available, held, and booked seats. Hold an available seat for a limited time, then confirm it or release it before expiry. Unconfirmed holds also expire automatically; confirmed reservations cannot be released.
 - Show the current user's reservations and hold countdown. The server, not the browser countdown, decides when a hold expires.
 - Push seat-map changes to other browsers in the same session. After reconnecting, refresh the map even if some notifications were missed.
+- In either session, use Join queue directly on any seat held by another customer. Your waitlist shows your entries and lets you leave a queue. After release or expiry, the first waiting customer gets a 30-second hold. Release an active offer from Your reservations. Booking closes only that seat's queue.
 
 Out of scope: payments, production authentication, multi-replica deployment, durable notification replay, and Web3 ticket issuance. Demo customer IDs are supplied by the client; they are not authenticated identities.
 
@@ -43,14 +44,16 @@ flowchart LR
     G -->|"gRPC unary: manage reservations"| R
     G -->|"gRPC unary: read the seat map"| S
     S -->|"gRPC stream: seat invalidations"| G
-    R -->|"gRPC unary: hold, confirm, or release a seat"| S
+    R -->|"gRPC stream: waitlist invalidations"| G
+    R -->|"gRPC unary: hold, confirm, release, or offer a seat"| S
     R --- RDB
     S --- SDB
 ```
 
-1. **Read:** The gateway gets the seat map from Inventory. It calls Reservation only when the query both supplies a customer ID and selects `reservations`.
+1. **Read:** The gateway gets the seat map from Inventory. It calls Reservation for personal data only when the query supplies a customer ID and selects the corresponding field (`reservations` or `waitlist`).
 2. **Hold or confirm:** Reservation records a hold intent before calling Inventory and uses that ID for any retry. Inventory atomically updates the seat and records the outcome. Reservation finishes successful intents in its own database. When it starts in database mode, it makes one bounded recovery pass over incomplete intents; if Inventory is unavailable, those intents remain for a later restart. A new client mutation is not an idempotent replay of a previous mutation.
 3. **Notify and resync:** The gateway opens one Inventory stream per session. Inventory notifies it after seat writes and uses a timer for the next hold expiry, including holds restored at startup. The gateway also invalidates after reservation mutations finish so a browser that read during the write can refresh its reservation list. Only browsers subscribed to that session receive the notification. A new stream or WebSocket connection triggers a fresh GraphQL snapshot rather than replaying missed events.
+4. **Waitlist:** Reservation stores FIFO order separately for each session and seat. It rejects direct Hold requests for that seat while a customer is waiting. A worker checks durable queue heads on startup and retries active queues independently. Inventory atomically allocates each offer and uses the queue entry ID to replay a committed offer after a timeout or restart. Reservation commits the resulting reservation and the entry's new state together before sending a session-scoped invalidation. Notifications tell clients to refetch; they do not drive promotion.
 
 ## Project Layout
 
@@ -94,7 +97,7 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 - `buf lint`, `buf generate`: lint and regenerate Protobuf code with `protoc-gen-go` and `protoc-gen-go-grpc` on `PATH`.
 - `go run github.com/99designs/gqlgen@v0.17.95 generate`: regenerate GraphQL code after a schema change.
 - `go test -race ./...`: run the Go tests. Set `INVENTORY_TEST_DSN` and/or `RESERVATION_TEST_DSN` to include PostgreSQL integration tests; those accounts need permission to create their own temporary schemas.
-- `node --test tests/browser/live.test.mjs`: exercise the reconnect backoff and snapshot refresh.
+- `node --test tests/browser/*.test.mjs`: exercise reconnect, snapshot refresh, and waitlist button states.
 - `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This changes bookings in both sessions. The end-to-end test needs Node 22 or later.
 
 ## Acceptance Criteria
@@ -102,3 +105,4 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 1. **Contention:** Two users try to hold A12 at the same time. Exactly one gets the hold. Both seat maps eventually show that A12 is unavailable.
 2. **Ambiguous response:** Inventory commits the hold, but its response does not reach the reservation service. Retrying with the same operation ID returns the original hold without creating another one or extending its expiry.
 3. **Reconnect:** One browser disconnects while an unconfirmed hold expires. After reconnecting, its seat map shows the seat as available, without replaying the missed notification.
+4. **Waitlist:** A direct Hold racing a release cannot jump the queue. The first waiting customer's browser shows the new hold without a manual refresh. Restarting after Inventory commits an offer preserves its original expiry and creates only one reservation.
