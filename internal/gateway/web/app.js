@@ -14,7 +14,7 @@ const sessionQuery = `query($id: ID!, $customer: ID) {
   session(id: $id, customerId: $customer) {
     seats { id state }
     reservations { id seatId state expiresAt }
-    waitlist { id seatId state }
+    waitlist { id seatId state position }
   }
 }`;
 const holdMutation = `mutation($input: HoldSeatInput!) {

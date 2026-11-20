@@ -12,7 +12,7 @@ export function buildSeatViews(seats, reservations, waitlist, now = Date.now()) 
     }
   }
   for (const entry of waitlist) {
-    if (entry.state === "WAITING") waiting.set(entry.seatId, entry.id);
+    if (entry.state === "WAITING") waiting.set(entry.seatId, entry);
     if (entry.state === "OFFERED") offers.add(entry.id);
   }
 
@@ -32,8 +32,11 @@ export function buildSeatViews(seats, reservations, waitlist, now = Date.now()) 
 
     // Inventory may briefly show AVAILABLE before the queued offer is applied.
     // The waiting customer can still leave; a direct hold would be rejected.
-    if (waiting.has(id)) {
-      return { id, tone: "queue", status: "In queue", actions: [{ kind: "leave", id: waiting.get(id) }] };
+    const entry = waiting.get(id);
+    if (entry) {
+      const status = entry.position > 0 ? `In queue · #${entry.position}` : "In queue";
+
+      return { id, tone: "queue", status, actions: [{ kind: "leave", id: entry.id }] };
     }
     if (state === "HELD") {
       return { id, tone: "held", status: "Held", actions: [{ kind: "join", id }] };
