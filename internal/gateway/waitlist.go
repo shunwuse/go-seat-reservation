@@ -44,5 +44,11 @@ func waitlistModel(record *reservationv1.WaitlistEntry) (*model.WaitlistEntry, e
 		return nil, errors.New("waitlist entry contains an unsupported state")
 	}
 
-	return &model.WaitlistEntry{ID: record.GetId(), SeatID: record.GetSeatId(), State: state}, nil
+	entry := &model.WaitlistEntry{ID: record.GetId(), SeatID: record.GetSeatId(), State: state}
+	if state == model.WaitlistStateWaiting && record.GetPosition() > 0 {
+		position := int(record.GetPosition())
+		entry.Position = &position
+	}
+
+	return entry, nil
 }
