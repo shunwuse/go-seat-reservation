@@ -99,6 +99,7 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 - `go test -race ./...`: run the Go tests. Set `INVENTORY_TEST_DSN` and/or `RESERVATION_TEST_DSN` to include PostgreSQL integration tests; those accounts need permission to create their own temporary schemas.
 - `node --test tests/browser/*.test.mjs`: exercise reconnect, snapshot refresh, and seat-tile states.
 - `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This changes bookings in both sessions. The end-to-end test needs Node 22 or later.
+- `node tests/benchmark/compare.mjs`: compare polling and server streaming with installed Chrome and Playwright. It starts disposable, in-memory services and prints latency and RPC counts as JSON. Set `BENCH_PLAYWRIGHT_MODULE` to the module's absolute path if Playwright is installed outside the repo.
 
 ## Acceptance Criteria
 
