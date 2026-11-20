@@ -47,6 +47,8 @@ type WaitlistEntry {
   id: ID!
   seatId: ID!
   state: WaitlistState!
+  """One-based FIFO position while waiting, otherwise null."""
+  position: Int
 }
 
 enum WaitlistState {

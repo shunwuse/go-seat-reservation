@@ -92,6 +92,8 @@ message WaitlistEntry {
   string id = 1;
   string seat_id = 2;
   WaitlistState state = 3;
+  // One-based FIFO position, present only while this entry is waiting.
+  optional int32 position = 4;
 }
 
 message JoinWaitlistRequest {

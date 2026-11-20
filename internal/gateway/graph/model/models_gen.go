@@ -73,6 +73,8 @@ type WaitlistEntry struct {
 	ID     string        `json:"id"`
 	SeatID string        `json:"seatId"`
 	State  WaitlistState `json:"state"`
+	// One-based FIFO position while waiting, otherwise null.
+	Position *int `json:"position,omitempty"`
 }
 
 type ReservationState string

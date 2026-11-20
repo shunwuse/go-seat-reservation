@@ -702,10 +702,12 @@ func (x *ReleaseReservationHoldResponse) GetReservation() *Reservation {
 }
 
 type WaitlistEntry struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	SeatId        string                 `protobuf:"bytes,2,opt,name=seat_id,json=seatId,proto3" json:"seat_id,omitempty"`
-	State         WaitlistState          `protobuf:"varint,3,opt,name=state,proto3,enum=reservation.v1.WaitlistState" json:"state,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Id     string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	SeatId string                 `protobuf:"bytes,2,opt,name=seat_id,json=seatId,proto3" json:"seat_id,omitempty"`
+	State  WaitlistState          `protobuf:"varint,3,opt,name=state,proto3,enum=reservation.v1.WaitlistState" json:"state,omitempty"`
+	// One-based FIFO position, present only while this entry is waiting.
+	Position      *int32 `protobuf:"varint,4,opt,name=position,proto3,oneof" json:"position,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -759,6 +761,13 @@ func (x *WaitlistEntry) GetState() WaitlistState {
 		return x.State
 	}
 	return WaitlistState_WAITLIST_STATE_UNSPECIFIED
+}
+
+func (x *WaitlistEntry) GetPosition() int32 {
+	if x != nil && x.Position != nil {
+		return *x.Position
+	}
+	return 0
 }
 
 type JoinWaitlistRequest struct {
@@ -1184,11 +1193,13 @@ const file_reservation_v1_reservation_proto_rawDesc = "" +
 	"\vcustomer_id\x18\x02 \x01(\tR\n" +
 	"customerId\"_\n" +
 	"\x1eReleaseReservationHoldResponse\x12=\n" +
-	"\vreservation\x18\x01 \x01(\v2\x1b.reservation.v1.ReservationR\vreservation\"m\n" +
+	"\vreservation\x18\x01 \x01(\v2\x1b.reservation.v1.ReservationR\vreservation\"\x9b\x01\n" +
 	"\rWaitlistEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\aseat_id\x18\x02 \x01(\tR\x06seatId\x123\n" +
-	"\x05state\x18\x03 \x01(\x0e2\x1d.reservation.v1.WaitlistStateR\x05state\"n\n" +
+	"\x05state\x18\x03 \x01(\x0e2\x1d.reservation.v1.WaitlistStateR\x05state\x12\x1f\n" +
+	"\bposition\x18\x04 \x01(\x05H\x00R\bposition\x88\x01\x01B\v\n" +
+	"\t_position\"n\n" +
 	"\x13JoinWaitlistRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
@@ -1317,6 +1328,7 @@ func file_reservation_v1_reservation_proto_init() {
 	if File_reservation_v1_reservation_proto != nil {
 		return
 	}
+	file_reservation_v1_reservation_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
