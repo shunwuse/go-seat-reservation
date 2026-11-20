@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+if (( $# != 0 )); then
+  echo "usage: $0" >&2
+  exit 2
+fi
+
+tmp=$(mktemp -d)
+export SEAT_SCALE_PROJECT="go-seat-reservation-scale-check-$(date +%s)-$$"
+export SEAT_SCALE_OVERRIDE="$tmp/isolated.yml"
+project=$SEAT_SCALE_PROJECT
+cat > "$SEAT_SCALE_OVERRIDE" <<EOF
+services:
+  go-seat-reservation-db:
+    container_name: $project-db
+  go-seat-reservation-inventory:
+    container_name: $project-inventory
+    image: $project-inventory:local
+  go-seat-reservation-bookings:
+    container_name: $project-bookings
+    image: $project-bookings:local
+  go-seat-reservation-gateway:
+    image: $project-gateway:local
+  go-seat-reservation-proxy:
+    container_name: $project-proxy
+    ports: !override ["127.0.0.1::8080"]
+networks:
+  go-seat-reservation-backend:
+    name: $project-backend
+volumes:
+  go-seat-reservation-db-data:
+    name: $project-data
+EOF
+
+compose=(docker compose -p "$project" -f docker-compose.yml -f "$SEAT_SCALE_OVERRIDE")
+
+cleanup() {
+  local result=$?
+  if (( result != 0 )); then
+    "${compose[@]}" logs --tail=15 >&2 || true
+  fi
+  "${compose[@]}" down -v >&2 || result=1
+  docker image rm "$project-inventory:local" "$project-bookings:local" "$project-gateway:local" >/dev/null 2>&1 || true
+  rm -rf -- "$tmp"
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+"${compose[@]}" up --build --wait --wait-timeout 60
+export SEAT_SCALE_URL="http://$("${compose[@]}" port go-seat-reservation-proxy 8080)"
+curl -fsS --max-time 3 --retry 8 --retry-delay 1 "$SEAT_SCALE_URL/" >/dev/null
+node tests/e2e/gateway-scale.mjs
