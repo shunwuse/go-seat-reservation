@@ -46,6 +46,15 @@ test("waiting remains actionable while Inventory briefly reports the seat availa
   assert.equal(view("HELD", [], [{ ...waitlist[0], state: "WITHDRAWN" }]).status, "Held");
 });
 
+test("waiting tiles show only their own position, without losing the leave action", () => {
+  const entry = { id: "waiting", seatId: "A12", state: "WAITING", position: 3 };
+  const tile = view("HELD", [], [entry]);
+  assert.equal(tile.status, "In queue · #3");
+  assert.deepEqual(tile.actions, [{ kind: "leave", id: "waiting" }]);
+  assert.equal(view("HELD", [], [{ ...entry, position: 2 }]).status, "In queue · #2");
+  assert.equal(view("HELD", [], [{ ...entry, state: "OFFERED" }]).status, "Held");
+});
+
 test("only the current customer's confirmation marks a seat as their booking", () => {
   assert.equal(view("BOOKED").status, "Booked");
   assert.equal(view("BOOKED", [hold]).status, "Booked");

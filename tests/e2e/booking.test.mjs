@@ -7,13 +7,13 @@ const base = process.env.E2E_GATEWAY_URL;
 const hold = `mutation($input: HoldSeatInput!) { holdSeat(input: $input) { id seatId state } }`;
 const confirm = `mutation($input: ConfirmReservationInput!) { confirmReservation(input: $input) { id state } }`;
 const release = `mutation($input: ReleaseHoldInput!) { releaseHold(input: $input) { id state } }`;
-const join = `mutation($input: JoinWaitlistInput!) { joinWaitlist(input: $input) { id seatId state } }`;
-const leave = `mutation($input: LeaveWaitlistInput!) { leaveWaitlist(input: $input) { id state } }`;
+const join = `mutation($input: JoinWaitlistInput!) { joinWaitlist(input: $input) { id seatId state position } }`;
+const leave = `mutation($input: LeaveWaitlistInput!) { leaveWaitlist(input: $input) { id state position } }`;
 const query = `query($session: ID!, $customer: ID) {
   session(id: $session, customerId: $customer) {
     seats { id state }
     reservations { id seatId state }
-    waitlist { id seatId state }
+    waitlist { id seatId state position }
   }
 }`;
 
@@ -87,19 +87,21 @@ test("waitlist offers stay FIFO across a race with a direct hold", {
   assert.equal(original.errors, undefined, JSON.stringify(original.errors));
   await watcher.sees(seatId, "HELD");
 
-  async function enroll(customerId) {
+  async function enroll(customerId, position) {
     const result = await graphQL(join, { input: { sessionId, seatId, customerId } });
     assert.equal(result.errors, undefined, JSON.stringify(result.errors));
     assert.equal(result.data.joinWaitlist.state, "WAITING");
+    assert.equal(result.data.joinWaitlist.position, position);
     return result.data.joinWaitlist.id;
   }
 
-  const firstID = await enroll(first);
-  const leavingID = await enroll(withdrawn);
-  const secondID = await enroll(second);
-  const thirdID = await enroll(third);
+  const firstID = await enroll(first, 1);
+  const leavingID = await enroll(withdrawn, 2);
+  const secondID = await enroll(second, 3);
+  const thirdID = await enroll(third, 4);
   const left = await graphQL(leave, { input: { entryId: leavingID, customerId: withdrawn } });
-  assert.deepEqual(left.data?.leaveWaitlist, { id: leavingID, state: "WITHDRAWN" });
+  assert.deepEqual(left.data?.leaveWaitlist, { id: leavingID, state: "WITHDRAWN", position: null });
+  await watcher.afterChange(second, view => view.waitlist[0]?.id === secondID && view.waitlist[0]?.position === 2);
   assert.equal((await snapshot()).waitlist, null);
   assert.deepEqual((await snapshot("walk-in")).waitlist, []);
   const otherSession = await snapshot(first, "evening");
@@ -116,9 +118,12 @@ test("waitlist offers stay FIFO across a race with a direct hold", {
   ]);
   assert.equal(racingHold.errors?.[0]?.extensions?.code, "CONFLICT");
   await watcher.afterChange(first, view =>
-    view.waitlist[0]?.state === "OFFERED" && view.reservations[0]?.id === firstID && view.reservations[0]?.state === "HELD"
+    view.waitlist[0]?.state === "OFFERED" && view.waitlist[0]?.position === null &&
+    view.reservations[0]?.id === firstID && view.reservations[0]?.state === "HELD"
   );
-  assert.equal((await snapshot(second)).waitlist[0]?.state, "WAITING");
+  const next = (await snapshot(second)).waitlist[0];
+  assert.equal(next?.state, "WAITING");
+  assert.equal(next?.position, 1);
   await releaseFor(firstID, first);
   await watcher.afterChange(second, view =>
     view.waitlist[0]?.state === "OFFERED" && view.reservations[0]?.id === secondID && view.reservations[0]?.state === "HELD"
@@ -126,7 +131,9 @@ test("waitlist offers stay FIFO across a race with a direct hold", {
 
   const confirmed = await graphQL(confirm, { input: { reservationId: secondID, customerId: second } });
   assert.equal(confirmed.data?.confirmReservation.state, "CONFIRMED");
-  await watcher.afterChange(third, view => view.waitlist[0]?.id === thirdID && view.waitlist[0]?.state === "CLOSED");
+  await watcher.afterChange(third, view =>
+    view.waitlist[0]?.id === thirdID && view.waitlist[0]?.state === "CLOSED" && view.waitlist[0]?.position === null
+  );
   assert.deepEqual((await snapshot(third)).reservations, []);
   assert.deepEqual((await snapshot(withdrawn)).reservations, []);
 });
