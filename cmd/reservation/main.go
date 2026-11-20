@@ -88,6 +88,10 @@ func main() {
 	)
 	reservationv1.RegisterReservationServiceServer(server, service)
 
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	go service.RunWaitlist(workerCtx)
+
 	log.Printf("reservation gRPC server listening on %s", listener.Addr())
 	if err := lifecycle.ServeGRPC(shutdown, server, listener, lifecycle.DrainTimeout); err != nil {
 		log.Fatal(err)

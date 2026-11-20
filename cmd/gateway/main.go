@@ -65,11 +65,8 @@ func main() {
 		sessionIDs = append(sessionIDs, session.ID)
 	}
 	updates := gateway.NewSessionUpdates(sessionIDs...)
-	resolver := gateway.NewResolver(
-		inventoryClient,
-		reservationv1.NewReservationServiceClient(reservationConn),
-		updates.Notify,
-	)
+	reservationClient := reservationv1.NewReservationServiceClient(reservationConn)
+	resolver := gateway.NewResolver(inventoryClient, reservationClient, updates.Notify)
 
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger, provider))
@@ -88,6 +85,7 @@ func main() {
 	defer cancel()
 
 	updates.StartWatching(ctx, inventoryClient)
+	updates.StartWatchingWaitlist(ctx, reservationClient)
 
 	log.Printf("gateway HTTP server listening on %s", listener.Addr())
 

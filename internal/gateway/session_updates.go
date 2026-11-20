@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
 )
 
 // SessionUpdates bridges an Inventory stream to the WebSocket hub for each session.
@@ -30,6 +31,12 @@ func (s *SessionUpdates) Notify(sessionID string) {
 func (s *SessionUpdates) StartWatching(ctx context.Context, inventory inventoryv1.SeatInventoryServiceClient) {
 	for _, hub := range s.hubs {
 		go watchSeatChanges(ctx, inventory, hub)
+	}
+}
+
+func (s *SessionUpdates) StartWatchingWaitlist(ctx context.Context, reservation reservationv1.ReservationServiceClient) {
+	for _, hub := range s.hubs {
+		go watchWaitlistChanges(ctx, reservation, hub)
 	}
 }
 

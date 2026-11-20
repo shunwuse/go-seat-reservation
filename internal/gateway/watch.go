@@ -5,15 +5,29 @@ import (
 	"time"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	reservationv1 "example.com/seat-reservation/gen/reservation/v1"
+	"google.golang.org/grpc"
 )
 
 const minWatchBackoff = 250 * time.Millisecond
 const maxWatchBackoff = 5 * time.Second
 
 func watchSeatChanges(ctx context.Context, inventory inventoryv1.SeatInventoryServiceClient, hub *SeatUpdates) {
+	watchInvalidations(ctx, hub, func(ctx context.Context) (grpc.ServerStreamingClient[inventoryv1.WatchSeatChangesResponse], error) {
+		return inventory.WatchSeatChanges(ctx, &inventoryv1.WatchSeatChangesRequest{SessionId: hub.sessionID})
+	})
+}
+
+func watchWaitlistChanges(ctx context.Context, reservation reservationv1.ReservationServiceClient, hub *SeatUpdates) {
+	watchInvalidations(ctx, hub, func(ctx context.Context) (grpc.ServerStreamingClient[reservationv1.WatchWaitlistChangesResponse], error) {
+		return reservation.WatchWaitlistChanges(ctx, &reservationv1.WatchWaitlistChangesRequest{SessionId: hub.sessionID})
+	})
+}
+
+func watchInvalidations[T any](ctx context.Context, hub *SeatUpdates, open func(context.Context) (grpc.ServerStreamingClient[T], error)) {
 	backoff := minWatchBackoff
 	for ctx.Err() == nil {
-		if forwardSeatChanges(ctx, inventory, hub) {
+		if forwardInvalidations(ctx, hub, open) {
 			backoff = minWatchBackoff
 		}
 
@@ -28,13 +42,13 @@ func watchSeatChanges(ctx context.Context, inventory inventoryv1.SeatInventorySe
 	}
 }
 
-// forwardSeatChanges reports whether the stream ever became ready. The first
+// forwardInvalidations reports whether the stream ever became ready. The first
 // message also invalidates browser snapshots after reconnect.
-func forwardSeatChanges(ctx context.Context, inventory inventoryv1.SeatInventoryServiceClient, hub *SeatUpdates) bool {
+func forwardInvalidations[T any](ctx context.Context, hub *SeatUpdates, open func(context.Context) (grpc.ServerStreamingClient[T], error)) bool {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	stream, err := inventory.WatchSeatChanges(ctx, &inventoryv1.WatchSeatChangesRequest{SessionId: hub.sessionID})
+	stream, err := open(ctx)
 	if err != nil {
 		return false
 	}
