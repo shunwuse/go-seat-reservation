@@ -17,7 +17,7 @@ A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and
 - View available, held, and booked seats. Hold an available seat for a limited time, then confirm it or release it before expiry. Unconfirmed holds also expire automatically; confirmed reservations cannot be released.
 - Show the current user's holds, bookings, and countdown directly on the seat map. The server, not the browser countdown, decides when a hold expires.
 - Push seat-map changes to other browsers in the same session. After reconnecting, refresh the map even if some notifications were missed.
-- Join or leave a queue directly from its seat. After release or expiry, the first waiting customer sees a 30-second offer on that tile and can confirm or release it there. Booking closes only that seat's queue.
+- Join or leave a queue directly from its seat. The tile shows your FIFO position while you wait. After release or expiry, the first waiting customer sees a 30-second offer on that tile and can confirm or release it there. Booking closes only that seat's queue.
 
 Out of scope: payments, production authentication, multi-replica deployment, durable notification replay, and Web3 ticket issuance. Demo customer IDs are supplied by the client; they are not authenticated identities.
 
@@ -100,6 +100,7 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 - `node --test tests/browser/*.test.mjs`: exercise reconnect, snapshot refresh, and seat-tile states.
 - `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This changes bookings in both sessions. The end-to-end test needs Node 22 or later.
 - `node tests/benchmark/compare.mjs`: compare polling and server streaming with installed Chrome and Playwright. It starts disposable, in-memory services and prints latency and RPC counts as JSON. Set `BENCH_PLAYWRIGHT_MODULE` to the module's absolute path if Playwright is installed outside the repo.
+- `WAITLIST_BENCHMARK=1 go test -v ./internal/reservation -run '^TestWaitlistBurstPerformance$'`: with both PostgreSQL test DSNs set, measure a synchronized 96-seat expiry and compare direct Hold latency on an unqueued seat.
 
 ## Acceptance Criteria
 
