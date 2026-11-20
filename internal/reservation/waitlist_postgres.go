@@ -7,31 +7,42 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (p *postgresStore) addWaiter(ctx context.Context, entry waitlistEntry) error {
-	_, err := p.pool.Exec(ctx, `
-		INSERT INTO reservation_waitlist (entry_id, customer_id, session_id, seat_id, state)
-		VALUES ($1, $2, $3, $4, $5)
-	`, entry.id, entry.customerID, entry.sessionID, entry.seatID, entry.state)
+// Rank counts only people still waiting ahead, within this session and seat.
+// The same partial index used for queue heads covers the bounded range.
+const waitingPosition = `1 + (
+	SELECT count(*)::integer FROM reservation_waitlist AS ahead
+	WHERE ahead.session_id = entry.session_id AND ahead.seat_id = entry.seat_id
+		AND ahead.state = 'WAITING' AND ahead.queue_order < entry.queue_order
+)`
 
-	return storageError(ctx, err)
+func (p *postgresStore) addWaiter(ctx context.Context, entry waitlistEntry) (int32, error) {
+	var position int32
+	err := p.pool.QueryRow(ctx, `
+		INSERT INTO reservation_waitlist AS entry (entry_id, customer_id, session_id, seat_id, state)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING `+waitingPosition, entry.id, entry.customerID, entry.sessionID, entry.seatID, entry.state).Scan(&position)
+
+	return position, storageError(ctx, err)
 }
 
 const waitlistColumns = "entry_id, customer_id, session_id, seat_id, state"
 
 func (p *postgresStore) customerWaitlist(ctx context.Context, sessionID, customerID string) ([]waitlistEntry, error) {
-	return p.queryWaitlist(ctx, `SELECT `+waitlistColumns+` FROM reservation_waitlist
-		WHERE session_id = $1 AND customer_id = $2 ORDER BY queue_order`, sessionID, customerID)
+	return p.queryWaitlist(ctx, `SELECT `+waitlistColumns+`,
+		CASE WHEN entry.state = 'WAITING' THEN `+waitingPosition+` ELSE 0 END
+		FROM reservation_waitlist AS entry
+		WHERE entry.session_id = $1 AND entry.customer_id = $2 ORDER BY entry.queue_order`, sessionID, customerID)
 }
 
 func (p *postgresStore) getWaiter(ctx context.Context, id, customerID string) (waitlistEntry, error) {
-	row := p.pool.QueryRow(ctx, `SELECT `+waitlistColumns+` FROM reservation_waitlist
+	row := p.pool.QueryRow(ctx, `SELECT `+waitlistColumns+`, 0 FROM reservation_waitlist
 		WHERE entry_id = $1 AND customer_id = $2`, id, customerID)
 
 	return scanOptionalWaiter(ctx, row)
 }
 
 func (p *postgresStore) queueHead(ctx context.Context, seat seatKey) (waitlistEntry, error) {
-	row := p.pool.QueryRow(ctx, `SELECT `+waitlistColumns+` FROM reservation_waitlist
+	row := p.pool.QueryRow(ctx, `SELECT `+waitlistColumns+`, 0 FROM reservation_waitlist
 		WHERE session_id = $1 AND seat_id = $2 AND state = 'WAITING'
 		ORDER BY queue_order LIMIT 1`, seat.sessionID, seat.seatID)
 
@@ -39,7 +50,7 @@ func (p *postgresStore) queueHead(ctx context.Context, seat seatKey) (waitlistEn
 }
 
 func (p *postgresStore) queueHeads(ctx context.Context) ([]waitlistEntry, error) {
-	return p.queryWaitlist(ctx, `SELECT DISTINCT ON (session_id, seat_id) `+waitlistColumns+`
+	return p.queryWaitlist(ctx, `SELECT DISTINCT ON (session_id, seat_id) `+waitlistColumns+`, 0
 		FROM reservation_waitlist WHERE state = 'WAITING'
 		ORDER BY session_id, seat_id, queue_order`)
 }
@@ -68,7 +79,7 @@ func scanOptionalWaiter(ctx context.Context, row pgx.Row) (waitlistEntry, error)
 
 func scanWaiter(row pgx.Row) (waitlistEntry, error) {
 	var entry waitlistEntry
-	err := row.Scan(&entry.id, &entry.customerID, &entry.sessionID, &entry.seatID, &entry.state)
+	err := row.Scan(&entry.id, &entry.customerID, &entry.sessionID, &entry.seatID, &entry.state, &entry.position)
 
 	return entry, err
 }

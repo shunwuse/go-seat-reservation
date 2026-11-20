@@ -14,10 +14,11 @@ const (
 type waitlistEntry struct {
 	id, customerID, sessionID, seatID string
 	state                             waitlistState
+	position                          int32 // Read-time rank, not stored on the entry.
 }
 
 type waitlistStore interface {
-	addWaiter(ctx context.Context, entry waitlistEntry) error
+	addWaiter(ctx context.Context, entry waitlistEntry) (int32, error)
 	customerWaitlist(ctx context.Context, sessionID, customerID string) ([]waitlistEntry, error)
 	getWaiter(ctx context.Context, id, customerID string) (waitlistEntry, error)
 	queueHead(ctx context.Context, seat seatKey) (waitlistEntry, error)
@@ -31,13 +32,19 @@ func (entry waitlistEntry) seat() seatKey {
 	return seatKey{sessionID: entry.sessionID, seatID: entry.seatID}
 }
 
-func (m *memoryStore) addWaiter(_ context.Context, entry waitlistEntry) error {
+func (m *memoryStore) addWaiter(_ context.Context, entry waitlistEntry) (int32, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	position := int32(1)
+	for _, earlier := range m.queue {
+		if earlier.seat() == entry.seat() && earlier.state == waiting {
+			position++
+		}
+	}
 	m.queue = append(m.queue, entry)
 
-	return nil
+	return position, nil
 }
 
 func (m *memoryStore) customerWaitlist(_ context.Context, sessionID, customerID string) ([]waitlistEntry, error) {
@@ -45,8 +52,16 @@ func (m *memoryStore) customerWaitlist(_ context.Context, sessionID, customerID 
 	defer m.mu.Unlock()
 
 	var result []waitlistEntry
+	positions := make(map[string]int32)
 	for _, entry := range m.queue {
-		if entry.sessionID == sessionID && entry.customerID == customerID {
+		if entry.sessionID != sessionID {
+			continue
+		}
+		if entry.state == waiting {
+			positions[entry.seatID]++
+			entry.position = positions[entry.seatID]
+		}
+		if entry.customerID == customerID {
 			result = append(result, entry)
 		}
 	}

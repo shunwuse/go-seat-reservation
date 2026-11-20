@@ -60,7 +60,8 @@ func (s *Server) JoinWaitlist(ctx context.Context, req *reservationv1.JoinWaitli
 	defer s.waitlistWake.Notify()
 	defer s.waitlistHub(sessionID).Notify()
 
-	if err := s.store.addWaiter(ctx, entry); err != nil {
+	entry.position, err = s.store.addWaiter(ctx, entry)
+	if err != nil {
 		return nil, err
 	}
 
@@ -198,5 +199,10 @@ func (entry waitlistEntry) response() *reservationv1.WaitlistEntry {
 		state = reservationv1.WaitlistState_WAITLIST_STATE_CLOSED
 	}
 
-	return &reservationv1.WaitlistEntry{Id: entry.id, SeatId: entry.seatID, State: state}
+	result := &reservationv1.WaitlistEntry{Id: entry.id, SeatId: entry.seatID, State: state}
+	if entry.state == waiting && entry.position > 0 {
+		result.Position = &entry.position
+	}
+
+	return result
 }
