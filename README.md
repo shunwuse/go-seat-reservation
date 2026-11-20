@@ -44,15 +44,15 @@ flowchart LR
     G -->|"gRPC unary: manage reservations"| R
     G -->|"gRPC unary: read the seat map"| S
     S -->|"gRPC stream: seat invalidations"| G
-    R -->|"gRPC stream: waitlist invalidations"| G
+    R -->|"gRPC stream: reservation invalidations"| G
     R -->|"gRPC unary: hold, confirm, release, or offer a seat"| S
     R --- RDB
     S --- SDB
 ```
 
 1. **Read:** The gateway gets the seat map from Inventory. It calls Reservation for personal data only when the query supplies a customer ID and selects the corresponding field (`reservations` or `waitlist`).
-2. **Hold or confirm:** Reservation records a hold intent before calling Inventory and uses that ID for any retry. Inventory atomically updates the seat and records the outcome. Reservation finishes successful intents in its own database. When it starts in database mode, it makes one bounded recovery pass over incomplete intents; if Inventory is unavailable, those intents remain for a later restart. A new client mutation is not an idempotent replay of a previous mutation.
-3. **Notify and resync:** The gateway opens one Inventory stream per session. Inventory notifies it after seat writes and uses a timer for the next hold expiry, including holds restored at startup. The gateway also invalidates after reservation mutations finish so a browser that read during the write can refresh its reservation list. Only browsers subscribed to that session receive the notification. A new stream or WebSocket connection triggers a fresh GraphQL snapshot rather than replaying missed events.
+2. **Hold or confirm:** Reservation records a hold intent before calling Inventory and uses that ID for any foreground retry. Inventory atomically updates the seat and records the outcome. A Reservation worker scans incomplete intents immediately and repeats while serving requests. It can recover an existing, unexpired hold but cannot create a new one: Inventory records a no-hold outcome for an operation that never committed. A new client mutation is not an idempotent replay of a previous mutation.
+3. **Notify and resync:** The gateway opens one Inventory stream per session. Inventory notifies it after seat writes and uses a timer for the next hold expiry, including holds restored at startup. The gateway also invalidates after reservation mutations finish and listens to Reservation's stream for waitlist changes and recovered holds, so a browser that read during a write can refresh its snapshot. Only browsers subscribed to that session receive the notification. A new stream or WebSocket connection triggers a fresh GraphQL snapshot rather than replaying missed events.
 4. **Waitlist:** Reservation stores FIFO order separately for each session and seat. It rejects direct Hold requests for that seat while a customer is waiting. A worker checks durable queue heads on startup and retries active queues independently. Inventory atomically allocates each offer and uses the queue entry ID to replay a committed offer after a timeout or restart. Reservation commits the resulting reservation and the entry's new state together before sending a session-scoped invalidation. Notifications tell clients to refetch; they do not drive promotion.
 
 ## Project Layout
@@ -105,6 +105,6 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 ## Acceptance Criteria
 
 1. **Contention:** Two users try to hold A12 at the same time. Exactly one gets the hold. Both seat maps eventually show that A12 is unavailable.
-2. **Ambiguous response:** Inventory commits the hold, but its response does not reach the reservation service. Retrying with the same operation ID returns the original hold without creating another one or extending its expiry.
+2. **Ambiguous response:** Inventory commits the hold, but its response does not reach Reservation. If the first recovery pass also fails, a later pass recovers that same unexpired hold without another restart, a duplicate, or an expiry extension. An operation with no committed hold cannot allocate a seat during recovery.
 3. **Reconnect:** One browser disconnects while an unconfirmed hold expires. After reconnecting, its seat map shows the seat as available, without replaying the missed notification.
 4. **Waitlist:** A direct Hold racing a release cannot jump the queue. The first waiting customer's browser shows the new hold without a manual refresh. Restarting after Inventory commits an offer preserves its original expiry and creates only one reservation.
