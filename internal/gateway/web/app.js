@@ -1,16 +1,13 @@
 import { connectSeatUpdates } from "./live.mjs";
-import { waitlistAction } from "./waitlist.mjs";
+import { buildSeatViews, countdown } from "./seat-view.mjs";
 
 const sessionSelect = document.querySelector("#session");
 const seats = document.querySelector("#seats");
 const status = document.querySelector("#status");
 const refreshButton = document.querySelector("#refresh");
 const customer = document.querySelector("#customer");
-const reservations = document.querySelector("#reservations");
 const actionStatus = document.querySelector("#action-status");
 const liveStatus = document.querySelector("#live-status");
-const waitlistSection = document.querySelector("#waitlist-section");
-const waitlist = document.querySelector("#waitlist");
 
 const catalogQuery = `query { sessions { id name } }`;
 const sessionQuery = `query($id: ID!, $customer: ID) {
@@ -58,106 +55,82 @@ async function graphQL(query, variables) {
   return payload.data;
 }
 
-function renderSeats(seatMap, entries, records) {
-  const customerId = customer.value.trim();
-  const now = Date.now();
+const seatActions = {
+  hold: ["Hold", holdSeat],
+  join: ["Join queue", joinWaitlist],
+  leave: ["Leave queue", leaveWaitlist],
+  confirm: ["Confirm", confirmReservation],
+  release: ["Release", releaseHold],
+};
 
-  seats.replaceChildren(...seatMap.map(({ id, state }) => {
-    const seat = document.createElement("li");
-    seat.className = "seat";
-    seat.dataset.state = state;
-    const label = document.createElement("strong");
-    label.textContent = id;
-    const availability = document.createElement("small");
-    availability.textContent = state.toLowerCase();
-    seat.append(label, availability);
-    if (state === "AVAILABLE") {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = "Hold";
-      button.setAttribute("aria-label", "Hold seat " + id);
-      button.addEventListener("click", () => holdSeat(id));
-      seat.append(button);
-    } else if (state === "HELD") {
-      const action = waitlistAction({ seatId: id, seatState: state, entries, records, customerId }, now);
-      const button = holdAction(action.label, `${action.label} for seat ${id}`, () => joinWaitlist(id));
-      button.className = "waitlist-action";
-      button.disabled = !action.enabled;
-      button.title = action.message;
-      seat.append(button);
-    }
-
-    return seat;
-  }));
-}
-
-function renderReservations(records) {
-  if (records.length === 0) {
-    const empty = document.createElement("li");
-    empty.textContent = "No reservations yet.";
-    reservations.replaceChildren(empty);
-    return;
-  }
-  reservations.replaceChildren(...records.map(record => {
-    const row = document.createElement("li");
-    row.textContent = record.seatId + " · ";
-    const detail = document.createElement("span");
-    row.append(detail);
-    if (record.state === "HELD") {
-      detail.dataset.expiresAt = record.expiresAt;
-      row.append(
-        holdAction("Confirm", "Confirm seat " + record.seatId, () => confirmReservation(record.id)),
-        holdAction("Release Hold", "Release hold for seat " + record.seatId, () => releaseHold(record.id)),
-      );
-    } else {
-      detail.textContent = record.state.toLowerCase();
-    }
-
-    return row;
-  }));
+function renderSeats(views) {
+  const previouslyFocused = document.activeElement;
+  const focusedTile = previouslyFocused.closest(".seat");
+  seats.replaceChildren(...views.map(renderSeat));
   updateCountdowns();
+
+  if (focusedTile) {
+    const tile = document.getElementById(focusedTile.id);
+    const action = tile?.querySelector(`[data-action="${previouslyFocused.dataset.action}"]`);
+    (action && !action.disabled ? action : tile)?.focus({ preventScroll: true });
+  }
 }
 
-function renderWaitlist(entries) {
-  waitlistSection.hidden = false;
-  if (entries.length === 0) {
-    const empty = document.createElement("li");
-    empty.textContent = "No waitlist entries yet.";
-    waitlist.replaceChildren(empty);
-    return;
+function renderSeat(view) {
+  const seat = document.createElement("li");
+  seat.id = "seat-" + view.id;
+  seat.className = "seat";
+  seat.dataset.tone = view.tone;
+  seat.tabIndex = -1;
+
+  const label = document.createElement("strong");
+  label.className = "seat-number";
+  label.textContent = view.id;
+  const state = document.createElement("span");
+  state.className = "seat-state";
+  state.textContent = view.status;
+
+  const timer = document.createElement("span");
+  timer.className = "seat-timer";
+  if (view.expiresAt) {
+    timer.dataset.expiresAt = view.expiresAt;
+    if (view.offer) timer.dataset.offer = "";
   }
 
-  waitlist.replaceChildren(...entries.map(entry => {
-    const row = document.createElement("li");
-    row.textContent = entry.seatId + " · " + entry.state.toLowerCase();
-    if (entry.state === "WAITING") {
-      row.append(holdAction("Leave queue", "Leave waitlist for seat " + entry.seatId, () => leaveWaitlist(entry.id)));
-    }
+  const actions = document.createElement("div");
+  actions.className = "seat-actions";
+  actions.replaceChildren(...view.actions.map(({ kind, id }) => {
+    const [text, run] = seatActions[kind];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.dataset.action = kind;
+    button.setAttribute("aria-label", `${text} · Seat ${view.id}`);
+    button.addEventListener("click", () => run(id));
 
-    return row;
+    return button;
   }));
-}
 
-function holdAction(label, accessibleLabel, onClick) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.dataset.holdAction = "";
-  button.textContent = label;
-  button.setAttribute("aria-label", accessibleLabel);
-  button.addEventListener("click", onClick);
+  seat.append(label, state, timer, actions);
 
-  return button;
+  return seat;
 }
 
 function updateCountdowns() {
-  for (const item of reservations.querySelectorAll("[data-expires-at]")) {
-    const seconds = Math.max(0, Math.ceil((Date.parse(item.dataset.expiresAt) - Date.now()) / 1000));
-    item.textContent = seconds ? `held · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "hold expired";
+  const now = Date.now();
+  let expired = false;
+  for (const item of seats.querySelectorAll("[data-expires-at]")) {
+    const remaining = countdown(item.dataset.expiresAt, now);
+    const message = remaining ? (item.hasAttribute("data-offer") ? "Offer · " : "") + remaining : "Expired";
+    if (item.textContent === message) continue;
+    item.textContent = message;
+    if (remaining) continue;
 
-    for (const button of item.parentElement.querySelectorAll("[data-hold-action]")) {
-      button.disabled = !seconds;
-    }
+    expired = true;
+    for (const button of item.parentElement.querySelectorAll("button")) button.disabled = true;
   }
+
+  if (expired) refresh();
 }
 
 function holdSeat(seatId) {
@@ -228,9 +201,7 @@ async function refresh() {
     const data = await graphQL(sessionQuery, { id: sessionId, customer: customer.value.trim() || null });
     if (current !== revision) return;
     const { seats, reservations, waitlist } = data.session;
-    renderSeats(seats, waitlist || [], reservations || []);
-    renderReservations(reservations || []);
-    renderWaitlist(waitlist || []);
+    renderSeats(buildSeatViews(seats, reservations || [], waitlist || []));
     status.textContent = "Seat map is up to date.";
   } catch (error) {
     if (current === revision) status.textContent = error.message;
@@ -251,15 +222,16 @@ function selectSession(id) {
   viewVersion++;
   sessionSelect.value = id;
   sessionStorage.setItem("sessionId", id);
-  seats.replaceChildren();
-  reservations.replaceChildren();
-  waitlist.replaceChildren();
-  waitlistSection.hidden = true;
-  actionStatus.textContent = "";
-  status.textContent = "Loading seats…";
+  clearSeatView();
 
   watchSeatUpdates();
   refresh();
+}
+
+function clearSeatView() {
+  seats.replaceChildren();
+  actionStatus.textContent = "";
+  status.textContent = "Loading seats…";
 }
 
 async function loadSessions() {
@@ -282,11 +254,7 @@ sessionSelect.addEventListener("change", () => selectSession(sessionSelect.value
 customer.addEventListener("change", () => {
   viewVersion++;
   sessionStorage.setItem("customerId", customer.value.trim());
-  reservations.replaceChildren();
-  waitlist.replaceChildren();
-  waitlistSection.hidden = true;
-  for (const button of seats.querySelectorAll(".waitlist-action")) button.disabled = true;
-  actionStatus.textContent = "";
+  clearSeatView();
   refresh();
 });
 refreshButton.addEventListener("click", () => sessionId ? refresh() : loadSessions());

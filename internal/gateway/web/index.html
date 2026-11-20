@@ -26,18 +26,11 @@
         <button id="refresh" type="button">Refresh</button>
       </div>
       <div class="stage" aria-hidden="true">STAGE</div>
-      <ul id="seats" class="seats"></ul>
+      <div class="seat-scroll" role="region" aria-label="Scrollable seat map" tabindex="0">
+        <ul id="seats" class="seats"></ul>
+      </div>
       <p id="status" class="status" role="status">Loading seats…</p>
       <p id="action-status" class="status" role="status"></p>
-    </section>
-    <section aria-labelledby="reservation-title">
-      <h2 id="reservation-title">Your reservations</h2>
-      <ul id="reservations" class="reservations"></ul>
-    </section>
-    <section id="waitlist-section" aria-labelledby="waitlist-title" hidden>
-      <h2 id="waitlist-title">Your waitlist</h2>
-      <p>Join from the seat map. When it is your turn, the offer appears under Your reservations.</p>
-      <ul id="waitlist" class="reservations"></ul>
     </section>
   </main>
 </body>
