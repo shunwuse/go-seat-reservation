@@ -15,6 +15,10 @@ service ReservationService {
   rpc JoinWaitlist(JoinWaitlistRequest) returns (JoinWaitlistResponse);
   rpc LeaveWaitlist(LeaveWaitlistRequest) returns (LeaveWaitlistResponse);
   rpc ListWaitlist(ListWaitlistRequest) returns (ListWaitlistResponse);
+  // Invalidates reservation snapshots when waitlists change or a hold is recovered.
+  // The original RPC name is retained for wire compatibility.
+  // Invalidates reservation snapshots when waitlists change or a hold is recovered.
+  // The original RPC name is retained for wire compatibility.
   rpc WatchWaitlistChanges(WatchWaitlistChangesRequest) returns (stream WatchWaitlistChangesResponse);
 }
 

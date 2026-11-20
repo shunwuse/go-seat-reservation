@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	SeatInventoryService_ListSeats_FullMethodName             = "/inventory.v1.SeatInventoryService/ListSeats"
 	SeatInventoryService_HoldSeat_FullMethodName              = "/inventory.v1.SeatInventoryService/HoldSeat"
+	SeatInventoryService_ResolveHoldOutcome_FullMethodName    = "/inventory.v1.SeatInventoryService/ResolveHoldOutcome"
 	SeatInventoryService_ConfirmSeat_FullMethodName           = "/inventory.v1.SeatInventoryService/ConfirmSeat"
 	SeatInventoryService_ReleaseHold_FullMethodName           = "/inventory.v1.SeatInventoryService/ReleaseHold"
 	SeatInventoryService_WatchSeatChanges_FullMethodName      = "/inventory.v1.SeatInventoryService/WatchSeatChanges"
@@ -34,6 +35,9 @@ const (
 type SeatInventoryServiceClient interface {
 	ListSeats(ctx context.Context, in *ListSeatsRequest, opts ...grpc.CallOption) (*ListSeatsResponse, error)
 	HoldSeat(ctx context.Context, in *HoldSeatRequest, opts ...grpc.CallOption) (*HoldSeatResponse, error)
+	// Returns the committed result, or records a no-hold outcome so a late
+	// request with the same operation ID cannot create a hold.
+	ResolveHoldOutcome(ctx context.Context, in *ResolveHoldOutcomeRequest, opts ...grpc.CallOption) (*ResolveHoldOutcomeResponse, error)
 	ConfirmSeat(ctx context.Context, in *ConfirmSeatRequest, opts ...grpc.CallOption) (*ConfirmSeatResponse, error)
 	// Releasing the same hold again succeeds without affecting a replacement hold.
 	ReleaseHold(ctx context.Context, in *ReleaseHoldRequest, opts ...grpc.CallOption) (*ReleaseHoldResponse, error)
@@ -66,6 +70,16 @@ func (c *seatInventoryServiceClient) HoldSeat(ctx context.Context, in *HoldSeatR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HoldSeatResponse)
 	err := c.cc.Invoke(ctx, SeatInventoryService_HoldSeat_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *seatInventoryServiceClient) ResolveHoldOutcome(ctx context.Context, in *ResolveHoldOutcomeRequest, opts ...grpc.CallOption) (*ResolveHoldOutcomeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveHoldOutcomeResponse)
+	err := c.cc.Invoke(ctx, SeatInventoryService_ResolveHoldOutcome_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,6 +151,9 @@ func (c *seatInventoryServiceClient) WithdrawWaitlistOffer(ctx context.Context, 
 type SeatInventoryServiceServer interface {
 	ListSeats(context.Context, *ListSeatsRequest) (*ListSeatsResponse, error)
 	HoldSeat(context.Context, *HoldSeatRequest) (*HoldSeatResponse, error)
+	// Returns the committed result, or records a no-hold outcome so a late
+	// request with the same operation ID cannot create a hold.
+	ResolveHoldOutcome(context.Context, *ResolveHoldOutcomeRequest) (*ResolveHoldOutcomeResponse, error)
 	ConfirmSeat(context.Context, *ConfirmSeatRequest) (*ConfirmSeatResponse, error)
 	// Releasing the same hold again succeeds without affecting a replacement hold.
 	ReleaseHold(context.Context, *ReleaseHoldRequest) (*ReleaseHoldResponse, error)
@@ -160,6 +177,9 @@ func (UnimplementedSeatInventoryServiceServer) ListSeats(context.Context, *ListS
 }
 func (UnimplementedSeatInventoryServiceServer) HoldSeat(context.Context, *HoldSeatRequest) (*HoldSeatResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method HoldSeat not implemented")
+}
+func (UnimplementedSeatInventoryServiceServer) ResolveHoldOutcome(context.Context, *ResolveHoldOutcomeRequest) (*ResolveHoldOutcomeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveHoldOutcome not implemented")
 }
 func (UnimplementedSeatInventoryServiceServer) ConfirmSeat(context.Context, *ConfirmSeatRequest) (*ConfirmSeatResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfirmSeat not implemented")
@@ -229,6 +249,24 @@ func _SeatInventoryService_HoldSeat_Handler(srv interface{}, ctx context.Context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(SeatInventoryServiceServer).HoldSeat(ctx, req.(*HoldSeatRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SeatInventoryService_ResolveHoldOutcome_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveHoldOutcomeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SeatInventoryServiceServer).ResolveHoldOutcome(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SeatInventoryService_ResolveHoldOutcome_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SeatInventoryServiceServer).ResolveHoldOutcome(ctx, req.(*ResolveHoldOutcomeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -330,6 +368,10 @@ var SeatInventoryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HoldSeat",
 			Handler:    _SeatInventoryService_HoldSeat_Handler,
+		},
+		{
+			MethodName: "ResolveHoldOutcome",
+			Handler:    _SeatInventoryService_ResolveHoldOutcome_Handler,
 		},
 		{
 			MethodName: "ConfirmSeat",

@@ -42,6 +42,10 @@ type ReservationServiceClient interface {
 	JoinWaitlist(ctx context.Context, in *JoinWaitlistRequest, opts ...grpc.CallOption) (*JoinWaitlistResponse, error)
 	LeaveWaitlist(ctx context.Context, in *LeaveWaitlistRequest, opts ...grpc.CallOption) (*LeaveWaitlistResponse, error)
 	ListWaitlist(ctx context.Context, in *ListWaitlistRequest, opts ...grpc.CallOption) (*ListWaitlistResponse, error)
+	// Invalidates reservation snapshots when waitlists change or a hold is recovered.
+	// The original RPC name is retained for wire compatibility.
+	// Invalidates reservation snapshots when waitlists change or a hold is recovered.
+	// The original RPC name is retained for wire compatibility.
 	WatchWaitlistChanges(ctx context.Context, in *WatchWaitlistChangesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchWaitlistChangesResponse], error)
 }
 
@@ -164,6 +168,10 @@ type ReservationServiceServer interface {
 	JoinWaitlist(context.Context, *JoinWaitlistRequest) (*JoinWaitlistResponse, error)
 	LeaveWaitlist(context.Context, *LeaveWaitlistRequest) (*LeaveWaitlistResponse, error)
 	ListWaitlist(context.Context, *ListWaitlistRequest) (*ListWaitlistResponse, error)
+	// Invalidates reservation snapshots when waitlists change or a hold is recovered.
+	// The original RPC name is retained for wire compatibility.
+	// Invalidates reservation snapshots when waitlists change or a hold is recovered.
+	// The original RPC name is retained for wire compatibility.
 	WatchWaitlistChanges(*WatchWaitlistChangesRequest, grpc.ServerStreamingServer[WatchWaitlistChangesResponse]) error
 	mustEmbedUnimplementedReservationServiceServer()
 }

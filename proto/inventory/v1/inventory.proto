@@ -9,6 +9,9 @@ option go_package = "example.com/seat-reservation/gen/inventory/v1;inventoryv1";
 service SeatInventoryService {
   rpc ListSeats(ListSeatsRequest) returns (ListSeatsResponse);
   rpc HoldSeat(HoldSeatRequest) returns (HoldSeatResponse);
+  // Returns the committed result, or records a no-hold outcome so a late
+  // request with the same operation ID cannot create a hold.
+  rpc ResolveHoldOutcome(ResolveHoldOutcomeRequest) returns (ResolveHoldOutcomeResponse);
   rpc ConfirmSeat(ConfirmSeatRequest) returns (ConfirmSeatResponse);
   // Releasing the same hold again succeeds without affecting a replacement hold.
   rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
@@ -49,6 +52,18 @@ message HoldSeatResponse {
   Seat seat = 1;
   string hold_id = 2;
   google.protobuf.Timestamp expires_at = 3;
+}
+
+message ResolveHoldOutcomeRequest {
+  string session_id = 1;
+  string seat_id = 2;
+  string operation_id = 3;
+}
+
+message ResolveHoldOutcomeResponse {
+  // Absent when the operation did not allocate a hold. A present result
+  // carries the original expiry, even if it is now in the past.
+  HoldSeatResponse hold = 1;
 }
 
 message ConfirmSeatRequest {
