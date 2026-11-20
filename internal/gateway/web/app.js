@@ -1,4 +1,5 @@
 import { connectSeatUpdates } from "./live.mjs";
+import { waitlistAction } from "./waitlist.mjs";
 
 const sessionSelect = document.querySelector("#session");
 const seats = document.querySelector("#seats");
@@ -8,12 +9,15 @@ const customer = document.querySelector("#customer");
 const reservations = document.querySelector("#reservations");
 const actionStatus = document.querySelector("#action-status");
 const liveStatus = document.querySelector("#live-status");
+const waitlistSection = document.querySelector("#waitlist-section");
+const waitlist = document.querySelector("#waitlist");
 
 const catalogQuery = `query { sessions { id name } }`;
 const sessionQuery = `query($id: ID!, $customer: ID) {
   session(id: $id, customerId: $customer) {
     seats { id state }
     reservations { id seatId state expiresAt }
+    waitlist { id seatId state }
   }
 }`;
 const holdMutation = `mutation($input: HoldSeatInput!) {
@@ -24,6 +28,13 @@ const confirmMutation = `mutation($input: ConfirmReservationInput!) {
 }`;
 const releaseMutation = `mutation($input: ReleaseHoldInput!) {
   releaseHold(input: $input) { seatId }
+}`;
+
+const joinMutation = `mutation($input: JoinWaitlistInput!) {
+  joinWaitlist(input: $input) { seatId }
+}`;
+const leaveMutation = `mutation($input: LeaveWaitlistInput!) {
+  leaveWaitlist(input: $input) { seatId }
 }`;
 
 customer.value = sessionStorage.getItem("customerId") ||
@@ -47,8 +58,11 @@ async function graphQL(query, variables) {
   return payload.data;
 }
 
-function renderSeats(records) {
-  seats.replaceChildren(...records.map(({ id, state }) => {
+function renderSeats(seatMap, entries, records) {
+  const customerId = customer.value.trim();
+  const now = Date.now();
+
+  seats.replaceChildren(...seatMap.map(({ id, state }) => {
     const seat = document.createElement("li");
     seat.className = "seat";
     seat.dataset.state = state;
@@ -64,7 +78,15 @@ function renderSeats(records) {
       button.setAttribute("aria-label", "Hold seat " + id);
       button.addEventListener("click", () => holdSeat(id));
       seat.append(button);
+    } else if (state === "HELD") {
+      const action = waitlistAction({ seatId: id, seatState: state, entries, records, customerId }, now);
+      const button = holdAction(action.label, `${action.label} for seat ${id}`, () => joinWaitlist(id));
+      button.className = "waitlist-action";
+      button.disabled = !action.enabled;
+      button.title = action.message;
+      seat.append(button);
     }
+
     return seat;
   }));
 }
@@ -94,6 +116,26 @@ function renderReservations(records) {
     return row;
   }));
   updateCountdowns();
+}
+
+function renderWaitlist(entries) {
+  waitlistSection.hidden = false;
+  if (entries.length === 0) {
+    const empty = document.createElement("li");
+    empty.textContent = "No waitlist entries yet.";
+    waitlist.replaceChildren(empty);
+    return;
+  }
+
+  waitlist.replaceChildren(...entries.map(entry => {
+    const row = document.createElement("li");
+    row.textContent = entry.seatId + " · " + entry.state.toLowerCase();
+    if (entry.state === "WAITING") {
+      row.append(holdAction("Leave queue", "Leave waitlist for seat " + entry.seatId, () => leaveWaitlist(entry.id)));
+    }
+
+    return row;
+  }));
 }
 
 function holdAction(label, accessibleLabel, onClick) {
@@ -140,6 +182,22 @@ function releaseHold(reservationId) {
   });
 }
 
+function joinWaitlist(seatId) {
+  return performAction("Joining the waitlist…", async (customerId, sessionId) => {
+    const data = await graphQL(joinMutation, { input: { sessionId, seatId, customerId } });
+
+    return "Joined the waitlist for " + data.joinWaitlist.seatId + ".";
+  });
+}
+
+function leaveWaitlist(entryId) {
+  return performAction("Leaving the waitlist…", async customerId => {
+    const data = await graphQL(leaveMutation, { input: { entryId, customerId } });
+
+    return "Left the waitlist for " + data.leaveWaitlist.seatId + ".";
+  });
+}
+
 async function performAction(pending, action) {
   const customerId = customer.value.trim();
   if (acting || !sessionId || !customerId) {
@@ -169,8 +227,10 @@ async function refresh() {
   try {
     const data = await graphQL(sessionQuery, { id: sessionId, customer: customer.value.trim() || null });
     if (current !== revision) return;
-    renderSeats(data.session.seats);
-    renderReservations(data.session.reservations || []);
+    const { seats, reservations, waitlist } = data.session;
+    renderSeats(seats, waitlist || [], reservations || []);
+    renderReservations(reservations || []);
+    renderWaitlist(waitlist || []);
     status.textContent = "Seat map is up to date.";
   } catch (error) {
     if (current === revision) status.textContent = error.message;
@@ -193,6 +253,8 @@ function selectSession(id) {
   sessionStorage.setItem("sessionId", id);
   seats.replaceChildren();
   reservations.replaceChildren();
+  waitlist.replaceChildren();
+  waitlistSection.hidden = true;
   actionStatus.textContent = "";
   status.textContent = "Loading seats…";
 
@@ -221,6 +283,9 @@ customer.addEventListener("change", () => {
   viewVersion++;
   sessionStorage.setItem("customerId", customer.value.trim());
   reservations.replaceChildren();
+  waitlist.replaceChildren();
+  waitlistSection.hidden = true;
+  for (const button of seats.querySelectorAll(".waitlist-action")) button.disabled = true;
   actionStatus.textContent = "";
   refresh();
 });
