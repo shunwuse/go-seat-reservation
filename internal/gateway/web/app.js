@@ -1,4 +1,5 @@
 import { connectSeatUpdates } from "./live.mjs";
+import { liveTransport } from "./live-config.mjs";
 import { buildSeatViews, countdown } from "./seat-view.mjs";
 
 const sessionSelect = document.querySelector("#session");
@@ -212,7 +213,9 @@ async function refresh() {
 
 function watchSeatUpdates() {
   stopUpdates?.();
-  stopUpdates = connectSeatUpdates(sessionId, refresh, message => { liveStatus.textContent = message; });
+  stopUpdates = connectSeatUpdates(sessionId, refresh, message => { liveStatus.textContent = message; }, {
+    transport: liveTransport,
+  });
 }
 
 function selectSession(id) {
