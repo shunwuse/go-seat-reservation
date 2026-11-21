@@ -30,6 +30,14 @@ func main() {
 	shutdown, stopSignals := lifecycle.ShutdownSignal()
 	defer stopSignals()
 
+	mode := gateway.BrowserUpdates(os.Getenv("BROWSER_UPDATES_TRANSPORT"))
+	if mode == "" {
+		mode = gateway.SocketUpdates
+	}
+	if mode != gateway.SocketUpdates && mode != gateway.SubscriptionUpdates {
+		log.Fatal("BROWSER_UPDATES_TRANSPORT must be ws or graphql")
+	}
+
 	logger := requestlog.NewLogger(os.Stdout, "gateway")
 	slog.SetDefault(logger)
 
@@ -68,13 +76,9 @@ func main() {
 	reservationClient := reservationv1.NewReservationServiceClient(reservationConn)
 	resolver := gateway.NewResolver(inventoryClient, reservationClient, updates.Notify)
 
-	mux := http.NewServeMux()
-	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, logger, provider))
-	mux.Handle("/ws", updates)
-	mux.Handle("/", gateway.BrowserHandler())
-
+	handler := gateway.HTTPHandler(resolver, updates, logger, provider, mode)
 	var sockets gateway.BrowserSockets
-	server := &http.Server{Handler: sockets.Track(mux), ReadHeaderTimeout: 5 * time.Second}
+	server := &http.Server{Handler: sockets.Track(handler), ReadHeaderTimeout: 5 * time.Second}
 
 	listener, err := net.Listen("tcp", *listenAddr)
 	if err != nil {

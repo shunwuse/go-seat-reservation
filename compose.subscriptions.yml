@@ -1,0 +1,4 @@
+services:
+  go-seat-reservation-gateway:
+    environment:
+      BROWSER_UPDATES_TRANSPORT: graphql

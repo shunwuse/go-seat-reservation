@@ -85,9 +85,8 @@ func main() {
 	resolver := gateway.NewResolver(inventoryClient, reservationClient, updates.Notify)
 
 	mux := http.NewServeMux()
-	mux.Handle("/graphql", gateway.GraphQLHandler(resolver, slog.New(slog.NewTextHandler(io.Discard, nil)), nil))
-	mux.Handle("/ws", updates)
-	mux.Handle("/", gateway.BrowserHandler())
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	mux.Handle("/", gateway.HTTPHandler(resolver, updates, logger, nil, gateway.SocketUpdates))
 	mux.HandleFunc("GET /bench/reads", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, reads.Load())
 	})

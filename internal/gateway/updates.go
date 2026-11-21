@@ -10,6 +10,7 @@ import (
 )
 
 const seatMapChanged = `{"type":"seatMapChanged"}`
+const browserUpdateWriteTimeout = 2 * time.Second
 
 // SeatUpdates broadcasts undurable invalidations for one session.
 type SeatUpdates struct {
@@ -77,7 +78,7 @@ func (h *SeatUpdates) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func sendSeatInvalidation(ctx context.Context, conn *websocket.Conn) error {
-	writeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	writeCtx, cancel := context.WithTimeout(ctx, browserUpdateWriteTimeout)
 	defer cancel()
 
 	return conn.Write(writeCtx, websocket.MessageText, []byte(seatMapChanged))

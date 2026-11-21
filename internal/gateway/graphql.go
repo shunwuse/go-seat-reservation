@@ -13,12 +13,20 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
+	"github.com/vektah/gqlparser/v2/ast"
 	"go.opentelemetry.io/otel/trace"
 )
 
 func GraphQLHandler(resolver *Resolver, logger *slog.Logger, provider trace.TracerProvider) http.Handler {
 	server := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: resolver}))
 	server.AddTransport(transport.POST{})
+	server.AroundOperations(func(ctx context.Context, next graphql.OperationHandler) graphql.ResponseHandler {
+		if graphql.GetOperationContext(ctx).Operation.Operation == ast.Subscription {
+			return graphql.OneShot(graphql.ErrorResponse(ctx, "subscriptions require the GraphQL WebSocket transport"))
+		}
+
+		return next(ctx)
+	})
 	if provider != nil {
 		server.AroundOperations(traceHoldOperations(provider.Tracer("seat-reservation/gateway")))
 	}
