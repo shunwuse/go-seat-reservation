@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"example.com/seat-reservation/internal/invalidation"
 	"example.com/seat-reservation/internal/requestlog"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -91,10 +92,7 @@ func (p *postgresStore) update(ctx context.Context, apply func(seatTx) error) er
 			return err
 		}
 
-		// PostgreSQL delivers the hint only if the seat transaction commits.
-		_, err := tx.Exec(ctx, `SELECT pg_notify(`+inventoryChannelSQL+`, $1)`, p.sessionID)
-
-		return err
+		return invalidation.PublishPostgres(ctx, tx, inventoryChannel, p.sessionID)
 	})
 }
 
@@ -121,9 +119,6 @@ func (p *postgresStore) withSessionLock(ctx context.Context, lockQuery string, a
 
 	return status.Error(codes.Unavailable, "inventory storage unavailable")
 }
-
-// NOTIFY is database-wide. Scope the channel to this store's schema as well.
-const inventoryChannelSQL = `'seat_inventory_' || md5(current_schema()::text)`
 
 type postgresTx struct {
 	ctx       context.Context
