@@ -237,13 +237,19 @@ func dockerOutput(t *testing.T, ctx context.Context, args ...string) string {
 func dialInventory(t *testing.T, target string) inventoryv1.SeatInventoryServiceClient {
 	t.Helper()
 
+	return inventoryv1.NewSeatInventoryServiceClient(dialReplicaRPC(t, target))
+}
+
+func dialReplicaRPC(t *testing.T, target string) *grpc.ClientConn {
+	t.Helper()
+
 	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 
-	return inventoryv1.NewSeatInventoryServiceClient(conn)
+	return conn
 }
 
 func routedInventory(headers metadata.MD) string {
@@ -258,15 +264,24 @@ func routedInventory(headers metadata.MD) string {
 func waitInventoryRoutes(t *testing.T, ctx context.Context, client inventoryv1.SeatInventoryServiceClient, want map[string]string) {
 	t.Helper()
 
+	waitRPCRoutes(t, ctx, want, func(read context.Context) (string, error) {
+		var headers metadata.MD
+		_, err := client.ListSeats(read, &inventoryv1.ListSeatsRequest{SessionId: "demo"}, grpc.Header(&headers))
+
+		return routedInventory(headers), err
+	})
+}
+
+func waitRPCRoutes(t *testing.T, ctx context.Context, want map[string]string, readRoute func(context.Context) (string, error)) {
+	t.Helper()
+
 	deadline := time.Now().Add(13 * time.Second)
 	seen := make(map[string]bool, len(want))
 	var cleanSince time.Time
 	for time.Now().Before(deadline) {
 		read, cancel := context.WithTimeout(ctx, 2*time.Second)
-		var headers metadata.MD
-		_, err := client.ListSeats(read, &inventoryv1.ListSeatsRequest{SessionId: "demo"}, grpc.Header(&headers))
+		address, err := readRoute(read)
 		cancel()
-		address := routedInventory(headers)
 		if _, ok := want[address]; err == nil && ok {
 			if cleanSince.IsZero() {
 				cleanSince = time.Now()
