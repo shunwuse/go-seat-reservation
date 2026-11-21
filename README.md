@@ -115,6 +115,16 @@ docker compose up -d --no-deps --scale go-seat-reservation-bookings=1 go-seat-re
 
 Inventory and Reservation each share their own PostgreSQL database across replicas. Reservation uses per-seat PostgreSQL locks to coordinate admission, promotion, and recovery; do not scale the standalone in-memory mode. Gateway clients use stable internal gRPC endpoints in Nginx, and existing streams stay with their replica until they disconnect. Requests can fail briefly while Nginx refreshes removed addresses; it does not retry the gRPC calls.
 
+### Optional GraphQL Subscription transport
+
+The default browser transport is `/ws`. To compare it with GraphQL Subscription, run:
+
+```bash
+docker compose -f docker-compose.yml -f compose.subscriptions.yml up --build
+```
+
+All Gateway replicas then use `graphql-transport-ws` on `/graphql` instead of `/ws`. Queries and mutations still use HTTP POST, and the subscription only signals that the snapshot should be refetched. Include the same overlay for subsequent `--scale` and `down` commands.
+
 ## Development and Verification
 
 Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `go run ./cmd/gateway` in separate terminals. Both gRPC services default to in-memory storage. Set `INVENTORY_DSN` or `RESERVATION_DSN` to use a database that has that service's migrations applied in filename order.
@@ -123,10 +133,11 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 - `go run github.com/99designs/gqlgen@v0.17.95 generate`: regenerate GraphQL code after a schema change.
 - `go test -race ./...`: run the Go tests. Set `INVENTORY_TEST_DSN` and/or `RESERVATION_TEST_DSN` to include PostgreSQL integration tests; those accounts need permission to create their own temporary schemas.
 - `node --test tests/browser/*.test.mjs`: exercise reconnect, snapshot refresh, and seat-tile states.
-- `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This changes bookings in both sessions. The end-to-end test needs Node 22 or later.
+- `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This changes bookings in both sessions. Set `E2E_BROWSER_UPDATES_TRANSPORT=graphql` when using the subscription overlay. Requires Node 22 or later.
 - `tests/e2e/replica-scale.sh`: verify Gateway scale-up and scale-down in a disposable Compose stack. Requires Node 22+, Chrome, and Playwright; set `SEAT_SCALE_PLAYWRIGHT_MODULE` to the module's absolute path if installed outside the repo.
 - `tests/e2e/replica-scale.sh inventory`: verify Inventory scaling, cross-replica contention, and Gateway watch recovery after stopping its Inventory replica. Uses real gRPC, HTTP and WebSocket in a disposable Compose stack; Chrome is not required.
 - `tests/e2e/replica-scale.sh reservation`: verify Reservation scaling, cross-replica FIFO, and browser updates after stopping a watched Reservation. Uses a disposable Compose stack.
+- Append `graphql` to any replica check (for example, `tests/e2e/replica-scale.sh reservation graphql`) to run it through the subscription endpoint. Omitting the transport uses `/ws`.
 - `node tests/benchmark/compare.mjs`: compare polling and server streaming with installed Chrome and Playwright. It starts disposable, in-memory services and prints latency and RPC counts as JSON. Set `BENCH_PLAYWRIGHT_MODULE` to the module's absolute path if Playwright is installed outside the repo.
 - `WAITLIST_BENCHMARK=1 go test -v ./internal/reservation -run '^TestWaitlistBurstPerformance$'`: with both PostgreSQL test DSNs set, measure a synchronized 96-seat expiry and compare direct Hold latency on an unqueued seat.
 
