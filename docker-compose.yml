@@ -21,7 +21,6 @@ services:
 
   go-seat-reservation-inventory:
     stop_grace_period: 5s
-    container_name: go-seat-reservation-inventory
     image: go-seat-reservation-inventory:local
     networks: [go-seat-reservation-backend]
     build:
@@ -46,12 +45,12 @@ services:
     build:
       context: .
       args: { SERVICE: reservation }
-    command: ["-listen-addr", ":50052", "-inventory-addr", "go-seat-reservation-inventory:50051"]
+    command: ["-listen-addr", ":50052", "-inventory-addr", "go-seat-reservation-proxy:50051"]
     environment:
       RESERVATION_DSN: "postgres://reservation:local_reservation@go-seat-reservation-db:5432/reservation_db?sslmode=disable"
     depends_on:
       go-seat-reservation-db: { condition: service_healthy }
-      go-seat-reservation-inventory: { condition: service_healthy }
+      go-seat-reservation-proxy: { condition: service_started }
     healthcheck:
       test: ["CMD", "/checkport", "127.0.0.1:50052"]
       interval: 2s
@@ -65,9 +64,9 @@ services:
     build:
       context: .
       args: { SERVICE: gateway }
-    command: ["-listen-addr", ":8080", "-inventory-addr", "go-seat-reservation-inventory:50051", "-reservation-addr", "go-seat-reservation-bookings:50052"]
+    command: ["-listen-addr", ":8080", "-inventory-addr", "go-seat-reservation-proxy:50051", "-reservation-addr", "go-seat-reservation-bookings:50052"]
     depends_on:
-      go-seat-reservation-inventory: { condition: service_healthy }
+      go-seat-reservation-proxy: { condition: service_started }
       go-seat-reservation-bookings: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "/checkport", "127.0.0.1:8080"]
@@ -83,8 +82,9 @@ services:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     volumes:
       - ./docker/nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/inventory.conf:/etc/nginx/conf.d/inventory.conf:ro
     depends_on:
-      go-seat-reservation-gateway: { condition: service_healthy }
+      go-seat-reservation-inventory: { condition: service_healthy }
 
 volumes:
   go-seat-reservation-db-data:
