@@ -2,8 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-if (( $# != 0 )); then
-  echo "usage: $0" >&2
+mode=${1:-gateway}
+if [[ $# -gt 1 || ( "$mode" != gateway && "$mode" != inventory ) ]]; then
+  echo "usage: $0 [gateway|inventory]" >&2
   exit 2
 fi
 
@@ -16,7 +17,6 @@ services:
   go-seat-reservation-db:
     container_name: $project-db
   go-seat-reservation-inventory:
-    container_name: $project-inventory
     image: $project-inventory:local
   go-seat-reservation-bookings:
     container_name: $project-bookings
@@ -35,6 +35,18 @@ volumes:
 EOF
 
 compose=(docker compose -p "$project" -f docker-compose.yml -f "$SEAT_SCALE_OVERRIDE")
+if [[ "$mode" == inventory ]]; then
+  # Direct gRPC is reachable only on random loopback ports in this test stack.
+  export SEAT_SCALE_PROBES="$tmp/probes.yml"
+  cat > "$SEAT_SCALE_PROBES" <<EOF
+services:
+  go-seat-reservation-inventory:
+    ports: ["127.0.0.1::50051"]
+  go-seat-reservation-proxy:
+    ports: ["127.0.0.1::50051"]
+EOF
+  compose+=(-f "$SEAT_SCALE_PROBES")
+fi
 
 cleanup() {
   local result=$?
@@ -53,4 +65,9 @@ trap 'exit 143' TERM
 "${compose[@]}" up --build --wait --wait-timeout 60
 export SEAT_SCALE_URL="http://$("${compose[@]}" port go-seat-reservation-proxy 8080)"
 curl -fsS --max-time 3 --retry 8 --retry-delay 1 "$SEAT_SCALE_URL/" >/dev/null
-node tests/e2e/gateway-scale.mjs
+if [[ "$mode" == inventory ]]; then
+  export SEAT_SCALE_INVENTORY_PROXY="$("${compose[@]}" port go-seat-reservation-proxy 50051)"
+  go test -v -count=1 ./tests/e2e -run '^TestInventoryScale$'
+else
+  node tests/e2e/gateway-scale.mjs
+fi
