@@ -99,7 +99,7 @@ func (s *Server) offerNext(ctx context.Context, seat seatKey) error {
 		}
 	case codes.Aborted:
 		// A withdrawal committed at Inventory before the local write completed.
-		if err := s.store.withdrawWaiter(ctx, entry.id); err != nil {
+		if err := s.store.withdrawWaiter(ctx, entry); err != nil {
 			return err
 		}
 	case codes.OK:

@@ -23,7 +23,7 @@ type waitlistStore interface {
 	getWaiter(ctx context.Context, id, customerID string) (waitlistEntry, error)
 	queueHead(ctx context.Context, seat seatKey) (waitlistEntry, error)
 	queueHeads(ctx context.Context) ([]waitlistEntry, error)
-	withdrawWaiter(ctx context.Context, id string) error
+	withdrawWaiter(ctx context.Context, entry waitlistEntry) error
 	finishWaitlistOffer(ctx context.Context, record reservationRecord) error
 	closeWaitlist(ctx context.Context, seat seatKey) error
 }
@@ -111,7 +111,8 @@ func (m *memoryStore) queueHeads(_ context.Context) ([]waitlistEntry, error) {
 	return heads, nil
 }
 
-func (m *memoryStore) withdrawWaiter(_ context.Context, id string) error {
+func (m *memoryStore) withdrawWaiter(_ context.Context, entry waitlistEntry) error {
+	id := entry.id
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

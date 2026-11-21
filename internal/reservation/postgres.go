@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	inventoryv1 "example.com/seat-reservation/gen/inventory/v1"
+	"example.com/seat-reservation/internal/invalidation"
 	"example.com/seat-reservation/internal/requestlog"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -24,7 +25,21 @@ func NewPostgresServer(inventory inventoryv1.SeatInventoryServiceClient, pool *p
 }
 
 func (p *postgresStore) save(ctx context.Context, record reservationRecord) error {
-	return storageError(ctx, saveReservation(ctx, p.db(ctx), record))
+	return p.writeChange(ctx, record.sessionID, func(tx pgx.Tx) error {
+		return saveReservation(ctx, tx, record)
+	})
+}
+
+func (p *postgresStore) writeChange(ctx context.Context, sessionID string, write func(pgx.Tx) error) error {
+	err := pgx.BeginFunc(ctx, p.db(ctx), func(tx pgx.Tx) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+
+		return invalidation.PublishPostgres(ctx, tx, reservationChannel, sessionID)
+	})
+
+	return storageError(ctx, err)
 }
 
 type reservationWriter interface {
@@ -85,15 +100,13 @@ func (p *postgresStore) hasHoldIntent(ctx context.Context, id string) (bool, err
 }
 
 func (p *postgresStore) finishHold(ctx context.Context, record reservationRecord) error {
-	err := pgx.BeginFunc(ctx, p.db(ctx), func(tx pgx.Tx) error {
+	return p.writeChange(ctx, record.sessionID, func(tx pgx.Tx) error {
 		if err := saveReservation(ctx, tx, record); err != nil {
 			return err
 		}
 
 		return deleteHoldIntent(ctx, tx, record.id)
 	})
-
-	return storageError(ctx, err)
 }
 
 func (p *postgresStore) discardHoldIntent(ctx context.Context, id string) error {

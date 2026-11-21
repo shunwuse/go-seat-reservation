@@ -158,7 +158,7 @@ func (s *Server) withdrawWaitlistEntry(ctx context.Context, entry waitlistEntry)
 	if err != nil {
 		return err
 	}
-	if err := s.store.withdrawWaiter(ctx, entry.id); err != nil {
+	if err := s.store.withdrawWaiter(ctx, entry); err != nil {
 		return err
 	}
 

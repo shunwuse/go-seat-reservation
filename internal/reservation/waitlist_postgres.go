@@ -17,12 +17,14 @@ const waitingPosition = `1 + (
 
 func (p *postgresStore) addWaiter(ctx context.Context, entry waitlistEntry) (int32, error) {
 	var position int32
-	err := p.db(ctx).QueryRow(ctx, `
-		INSERT INTO reservation_waitlist AS entry (entry_id, customer_id, session_id, seat_id, state)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING `+waitingPosition, entry.id, entry.customerID, entry.sessionID, entry.seatID, entry.state).Scan(&position)
+	err := p.writeChange(ctx, entry.sessionID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
+			INSERT INTO reservation_waitlist AS entry (entry_id, customer_id, session_id, seat_id, state)
+			VALUES ($1, $2, $3, $4, $5)
+			RETURNING `+waitingPosition, entry.id, entry.customerID, entry.sessionID, entry.seatID, entry.state).Scan(&position)
+	})
 
-	return position, storageError(ctx, err)
+	return position, err
 }
 
 const waitlistColumns = "entry_id, customer_id, session_id, seat_id, state"
@@ -84,27 +86,29 @@ func scanWaiter(row pgx.Row) (waitlistEntry, error) {
 	return entry, err
 }
 
-func (p *postgresStore) withdrawWaiter(ctx context.Context, id string) error {
-	return storageError(ctx, setWaiterState(ctx, p.db(ctx), id, withdrawn))
+func (p *postgresStore) withdrawWaiter(ctx context.Context, entry waitlistEntry) error {
+	return p.writeChange(ctx, entry.sessionID, func(tx pgx.Tx) error {
+		return setWaiterState(ctx, tx, entry.id, withdrawn)
+	})
 }
 
 func (p *postgresStore) finishWaitlistOffer(ctx context.Context, record reservationRecord) error {
-	err := pgx.BeginFunc(ctx, p.db(ctx), func(tx pgx.Tx) error {
+	return p.writeChange(ctx, record.sessionID, func(tx pgx.Tx) error {
 		if err := saveReservation(ctx, tx, record); err != nil {
 			return err
 		}
 
 		return setWaiterState(ctx, tx, record.id, offered)
 	})
-
-	return storageError(ctx, err)
 }
 
 func (p *postgresStore) closeWaitlist(ctx context.Context, seat seatKey) error {
-	_, err := p.db(ctx).Exec(ctx, `UPDATE reservation_waitlist SET state = 'CLOSED'
-		WHERE session_id = $1 AND seat_id = $2 AND state = 'WAITING'`, seat.sessionID, seat.seatID)
+	return p.writeChange(ctx, seat.sessionID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE reservation_waitlist SET state = 'CLOSED'
+			WHERE session_id = $1 AND seat_id = $2 AND state = 'WAITING'`, seat.sessionID, seat.seatID)
 
-	return storageError(ctx, err)
+		return err
+	})
 }
 
 func setWaiterState(ctx context.Context, writer reservationWriter, id string, state waitlistState) error {
