@@ -24,7 +24,7 @@ func NewPostgresServer(inventory inventoryv1.SeatInventoryServiceClient, pool *p
 }
 
 func (p *postgresStore) save(ctx context.Context, record reservationRecord) error {
-	return storageError(ctx, saveReservation(ctx, p.pool, record))
+	return storageError(ctx, saveReservation(ctx, p.db(ctx), record))
 }
 
 type reservationWriter interface {
@@ -46,7 +46,7 @@ func saveReservation(ctx context.Context, writer reservationWriter, record reser
 }
 
 func (p *postgresStore) saveHoldIntent(ctx context.Context, intent holdIntent) error {
-	_, err := p.pool.Exec(ctx, `
+	_, err := p.db(ctx).Exec(ctx, `
 		INSERT INTO reservation_hold_intents (reservation_id, customer_id, session_id, seat_id)
 		VALUES ($1, $2, $3, $4)
 	`, intent.id, intent.customerID, intent.sessionID, intent.seatID)
@@ -55,7 +55,7 @@ func (p *postgresStore) saveHoldIntent(ctx context.Context, intent holdIntent) e
 }
 
 func (p *postgresStore) listHoldIntents(ctx context.Context) ([]holdIntent, error) {
-	rows, err := p.pool.Query(ctx, `
+	rows, err := p.db(ctx).Query(ctx, `
 		SELECT reservation_id, customer_id, session_id, seat_id
 		FROM reservation_hold_intents ORDER BY reservation_id
 	`)
@@ -77,7 +77,7 @@ func (p *postgresStore) listHoldIntents(ctx context.Context) ([]holdIntent, erro
 
 func (p *postgresStore) hasHoldIntent(ctx context.Context, id string) (bool, error) {
 	var exists bool
-	err := p.pool.QueryRow(ctx, `
+	err := p.db(ctx).QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM reservation_hold_intents WHERE reservation_id = $1)
 	`, id).Scan(&exists)
 
@@ -85,7 +85,7 @@ func (p *postgresStore) hasHoldIntent(ctx context.Context, id string) (bool, err
 }
 
 func (p *postgresStore) finishHold(ctx context.Context, record reservationRecord) error {
-	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, p.db(ctx), func(tx pgx.Tx) error {
 		if err := saveReservation(ctx, tx, record); err != nil {
 			return err
 		}
@@ -97,7 +97,7 @@ func (p *postgresStore) finishHold(ctx context.Context, record reservationRecord
 }
 
 func (p *postgresStore) discardHoldIntent(ctx context.Context, id string) error {
-	return storageError(ctx, deleteHoldIntent(ctx, p.pool, id))
+	return storageError(ctx, deleteHoldIntent(ctx, p.db(ctx), id))
 }
 
 func deleteHoldIntent(ctx context.Context, writer reservationWriter, id string) error {
@@ -107,7 +107,7 @@ func deleteHoldIntent(ctx context.Context, writer reservationWriter, id string) 
 }
 
 func (p *postgresStore) get(ctx context.Context, id string) (reservationRecord, bool, error) {
-	record, err := scanReservation(p.pool.QueryRow(ctx, `
+	record, err := scanReservation(p.db(ctx).QueryRow(ctx, `
 		SELECT reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed, released
 		FROM reservations WHERE reservation_id = $1
 	`, id))
@@ -122,7 +122,7 @@ func (p *postgresStore) get(ctx context.Context, id string) (reservationRecord, 
 }
 
 func (p *postgresStore) list(ctx context.Context, sessionID, customerID string) ([]reservationRecord, error) {
-	rows, err := p.pool.Query(ctx, `
+	rows, err := p.db(ctx).Query(ctx, `
 		SELECT reservation_id, customer_id, session_id, seat_id, hold_id, expires_at, confirmed, released
 		FROM reservations WHERE session_id = $1 AND customer_id = $2
 		ORDER BY seat_id COLLATE "C", reservation_id COLLATE "C"

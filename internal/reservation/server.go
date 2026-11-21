@@ -44,7 +44,7 @@ func (s *Server) CreateReservation(ctx context.Context, req *reservationv1.Creat
 	}
 
 	seat := seatKey{sessionID: req.GetSessionId(), seatID: req.GetSeatId()}
-	unlock, err := s.seatGuards.acquire(ctx, seat)
+	ctx, unlock, err := s.guardSeat(ctx, seat, false)
 	if err != nil {
 		return nil, err
 	}

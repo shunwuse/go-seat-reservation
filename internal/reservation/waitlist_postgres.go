@@ -17,7 +17,7 @@ const waitingPosition = `1 + (
 
 func (p *postgresStore) addWaiter(ctx context.Context, entry waitlistEntry) (int32, error) {
 	var position int32
-	err := p.pool.QueryRow(ctx, `
+	err := p.db(ctx).QueryRow(ctx, `
 		INSERT INTO reservation_waitlist AS entry (entry_id, customer_id, session_id, seat_id, state)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING `+waitingPosition, entry.id, entry.customerID, entry.sessionID, entry.seatID, entry.state).Scan(&position)
@@ -35,14 +35,14 @@ func (p *postgresStore) customerWaitlist(ctx context.Context, sessionID, custome
 }
 
 func (p *postgresStore) getWaiter(ctx context.Context, id, customerID string) (waitlistEntry, error) {
-	row := p.pool.QueryRow(ctx, `SELECT `+waitlistColumns+`, 0 FROM reservation_waitlist
+	row := p.db(ctx).QueryRow(ctx, `SELECT `+waitlistColumns+`, 0 FROM reservation_waitlist
 		WHERE entry_id = $1 AND customer_id = $2`, id, customerID)
 
 	return scanOptionalWaiter(ctx, row)
 }
 
 func (p *postgresStore) queueHead(ctx context.Context, seat seatKey) (waitlistEntry, error) {
-	row := p.pool.QueryRow(ctx, `SELECT `+waitlistColumns+`, 0 FROM reservation_waitlist
+	row := p.db(ctx).QueryRow(ctx, `SELECT `+waitlistColumns+`, 0 FROM reservation_waitlist
 		WHERE session_id = $1 AND seat_id = $2 AND state = 'WAITING'
 		ORDER BY queue_order LIMIT 1`, seat.sessionID, seat.seatID)
 
@@ -56,7 +56,7 @@ func (p *postgresStore) queueHeads(ctx context.Context) ([]waitlistEntry, error)
 }
 
 func (p *postgresStore) queryWaitlist(ctx context.Context, query string, args ...any) ([]waitlistEntry, error) {
-	rows, err := p.pool.Query(ctx, query, args...)
+	rows, err := p.db(ctx).Query(ctx, query, args...)
 	if err != nil {
 		return nil, storageError(ctx, err)
 	}
@@ -85,11 +85,11 @@ func scanWaiter(row pgx.Row) (waitlistEntry, error) {
 }
 
 func (p *postgresStore) withdrawWaiter(ctx context.Context, id string) error {
-	return storageError(ctx, setWaiterState(ctx, p.pool, id, withdrawn))
+	return storageError(ctx, setWaiterState(ctx, p.db(ctx), id, withdrawn))
 }
 
 func (p *postgresStore) finishWaitlistOffer(ctx context.Context, record reservationRecord) error {
-	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, p.db(ctx), func(tx pgx.Tx) error {
 		if err := saveReservation(ctx, tx, record); err != nil {
 			return err
 		}
@@ -101,7 +101,7 @@ func (p *postgresStore) finishWaitlistOffer(ctx context.Context, record reservat
 }
 
 func (p *postgresStore) closeWaitlist(ctx context.Context, seat seatKey) error {
-	_, err := p.pool.Exec(ctx, `UPDATE reservation_waitlist SET state = 'CLOSED'
+	_, err := p.db(ctx).Exec(ctx, `UPDATE reservation_waitlist SET state = 'CLOSED'
 		WHERE session_id = $1 AND seat_id = $2 AND state = 'WAITING'`, seat.sessionID, seat.seatID)
 
 	return storageError(ctx, err)

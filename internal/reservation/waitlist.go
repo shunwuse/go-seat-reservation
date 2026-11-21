@@ -34,7 +34,7 @@ func (s *Server) JoinWaitlist(ctx context.Context, req *reservationv1.JoinWaitli
 		return nil, status.Error(codes.InvalidArgument, "session_id and seat_id are required")
 	}
 
-	unlock, err := s.seatGuards.acquire(ctx, seatKey{sessionID: sessionID, seatID: seatID})
+	ctx, unlock, err := s.guardSeat(ctx, seatKey{sessionID: sessionID, seatID: seatID}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +126,7 @@ func (s *Server) LeaveWaitlist(ctx context.Context, req *reservationv1.LeaveWait
 		return nil, status.Error(codes.NotFound, "waitlist entry not found")
 	}
 
-	unlock, err := s.seatGuards.acquire(ctx, entry.seat())
+	ctx, unlock, err := s.guardSeat(ctx, entry.seat(), false)
 	if err != nil {
 		return nil, err
 	}

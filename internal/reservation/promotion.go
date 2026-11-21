@@ -76,8 +76,8 @@ func (s *Server) promoteWaitlists(ctx context.Context) (bool, error) {
 }
 
 func (s *Server) offerNext(ctx context.Context, seat seatKey) error {
-	unlock, err := s.seatGuards.acquire(ctx, seat)
-	if err != nil {
+	ctx, unlock, err := s.guardSeat(ctx, seat, true)
+	if err != nil || unlock == nil {
 		return err
 	}
 	defer unlock()

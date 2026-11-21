@@ -65,8 +65,8 @@ func (s *Server) RecoverPendingHolds(ctx context.Context) error {
 }
 
 func (s *Server) recoverPendingHold(ctx context.Context, intent holdIntent) error {
-	unlock, err := s.seatGuards.acquire(ctx, seatKey{sessionID: intent.sessionID, seatID: intent.seatID})
-	if err != nil {
+	ctx, unlock, err := s.guardSeat(ctx, seatKey{sessionID: intent.sessionID, seatID: intent.seatID}, true)
+	if err != nil || unlock == nil {
 		return err
 	}
 	defer unlock()
