@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { on } from "node:events";
+import { EventEmitter, on } from "node:events";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { connectSeatUpdates } from "../../internal/gateway/web/live.mjs";
 
 const base = process.env.E2E_GATEWAY_URL;
+const transport = process.env.E2E_BROWSER_UPDATES_TRANSPORT || "ws";
+assert.ok(transport === "ws" || transport === "graphql", "invalid E2E_BROWSER_UPDATES_TRANSPORT");
 const hold = `mutation($input: HoldSeatInput!) { holdSeat(input: $input) { id seatId state } }`;
 const confirm = `mutation($input: ConfirmReservationInput!) { confirmReservation(input: $input) { id state } }`;
 const release = `mutation($input: ReleaseHoldInput!) { releaseHold(input: $input) { id state } }`;
@@ -35,18 +38,16 @@ async function snapshot(customer, session = "demo") {
 }
 
 function observer(t, sessionId = "demo", timeout = 15_000) {
-  const address = new URL("/ws", base);
-  address.searchParams.set("sessionId", sessionId);
-  address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(address);
-  const messages = on(socket, "message", { close: ["close"], signal: AbortSignal.timeout(timeout) });
-  // Fail a wait instead of silently waiting for a transport that never opened.
-  socket.addEventListener("error", () => socket.close());
+  const events = new EventEmitter();
+  const messages = on(events, "change", { signal: AbortSignal.timeout(timeout) });
   let received = 0;
-  socket.addEventListener("message", () => { received++; });
+  const stop = connectSeatUpdates(sessionId, () => {
+    received++;
+    events.emit("change");
+  }, () => {}, { transport, pageURL: base });
   const close = () => {
     void messages.return();
-    socket.close();
+    stop();
   };
   t.after(close);
 
@@ -63,8 +64,6 @@ function observer(t, sessionId = "demo", timeout = 15_000) {
     while (true) {
       const next = await messages.next();
       assert.equal(next.done, false, "socket closed before the expected snapshot");
-      const [event] = next.value;
-      if (JSON.parse(event.data).type !== "seatMapChanged") continue;
       if (matches(await snapshot(customer, sessionId))) return;
     }
   }
