@@ -49,11 +49,12 @@ func main() {
 
 	inventoryClient := inventoryv1.NewSeatInventoryServiceClient(conn)
 	var service *reservation.Server
+	var pool *pgxpool.Pool
 	if dsn := os.Getenv("RESERVATION_DSN"); dsn == "" {
 		service = reservation.NewServer(inventoryClient)
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		pool, err := pgxpool.New(ctx, dsn)
+		pool, err = pgxpool.New(ctx, dsn)
 		if err != nil {
 			cancel()
 			log.Fatal("invalid RESERVATION_DSN")
@@ -85,6 +86,9 @@ func main() {
 	defer stopWorker()
 	go service.RunWaitlist(workerCtx)
 	go service.RunHoldRecovery(workerCtx)
+	if pool != nil {
+		go service.RunPostgresInvalidations(workerCtx, pool.Config().ConnConfig)
+	}
 
 	log.Printf("reservation gRPC server listening on %s", listener.Addr())
 	if err := lifecycle.ServeGRPC(shutdown, server, listener, lifecycle.DrainTimeout); err != nil {
