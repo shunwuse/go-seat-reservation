@@ -32,7 +32,7 @@ func TestReservationScale(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 95*time.Second)
 	defer cancel()
 	compose := func(args ...string) string {
-		return dockerOutput(t, ctx, append([]string{"compose", "-p", project, "-f", "docker-compose.yml", "-f", override, "-f", probes}, args...)...)
+		return dockerOutput(t, ctx, append(replicaComposeArgs(project, override, probes), args...)...)
 	}
 	replicas := func(count int) map[string]string {
 		t.Helper()

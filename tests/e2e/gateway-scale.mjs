@@ -7,11 +7,14 @@ const {
   SEAT_SCALE_URL: base,
   SEAT_SCALE_PROJECT: project,
   SEAT_SCALE_OVERRIDE: override,
+  SEAT_SCALE_TRANSPORT: transport = "ws",
 } = process.env;
-assert.ok(base && override, "run replica-scale.sh");
+assert.ok(base && override && ["ws", "graphql"].includes(transport), "run replica-scale.sh");
 assert.match(project, /^go-seat-reservation-scale-check-\d+-\d+$/, "scale only the disposable Compose project");
 const gateway = "go-seat-reservation-gateway";
-const files = ["-f", "docker-compose.yml", "-f", override];
+const files = ["-f", "docker-compose.yml"];
+if (transport === "graphql") files.push("-f", "compose.subscriptions.yml");
+files.push("-f", override);
 const docker = promisify(execFile);
 async function compose(...args) {
   const { stdout } = await docker("docker", ["compose", "-p", project, ...files, ...args], { timeout: 55000 });
@@ -38,7 +41,8 @@ async function replicaAddresses(count) {
 
 const { chromium } = await import(process.env.SEAT_SCALE_PLAYWRIGHT_MODULE || "playwright");
 const browser = await chromium.launch({ channel: "chrome" });
-const path = "/ws";
+const path = transport === "graphql" ? "/graphql" : "/ws";
+const protocol = transport === "graphql" ? "graphql-transport-ws" : "";
 const live = (page, text) => page.locator("#live-status").getByText(text, { exact: true });
 const seat = (page, id, text) => page.locator("#seat-" + id + " .seat-state").getByText(text, { exact: true });
 const selectedUpstream = header => header?.split(",").at(-1).trim();
@@ -68,6 +72,7 @@ async function openObserver() {
     if (response.status !== 101) return;
     sockets.push({
       path: requests.get(requestId),
+      protocol: headerValue(response.headers, "sec-websocket-protocol") ?? "",
       upstream: selectedUpstream(headerValue(response.headers, "x-seat-gateway-upstream")),
     });
   });
@@ -81,6 +86,7 @@ async function openObserver() {
   await live(page, "Live updates on").waitFor();
   assert.equal(sockets.length, 1, "expected one initial WebSocket");
   assert.equal(sockets[0].path, path);
+  assert.equal(sockets[0].protocol, protocol);
 
   return { context, page, sockets };
 }
@@ -164,15 +170,15 @@ try {
   assert.equal(await hold("A12"), survivor);
   const retained = observers.get(survivor);
   await seat(retained.page, "A12", "Held").waitFor();
-  assert.deepEqual(retained.sockets, [{ path, upstream: survivor }], "retained socket must not reconnect");
+  assert.deepEqual(retained.sockets, [{ path, protocol, upstream: survivor }], "retained socket must not reconnect");
   await Promise.all(removed.map(async ([previous, { page, sockets }]) => {
     assert.ok(await seat(page, "A12", "Available").isVisible(), "disconnected page must miss the Hold");
     await page.evaluate(() => { window.pauseSeatSockets = false; });
     await seat(page, "A12", "Held").waitFor();
     await live(page, "Live updates on").waitFor();
     assert.deepEqual(sockets, [
-      { path, upstream: previous },
-      { path, upstream: survivor },
+      { path, protocol, upstream: previous },
+      { path, protocol, upstream: survivor },
     ]);
   }));
   console.log("Scale-down preserved the surviving socket; both disconnected tabs reconnected and refetched.");

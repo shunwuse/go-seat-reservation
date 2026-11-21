@@ -37,7 +37,7 @@ func TestInventoryScale(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 105*time.Second)
 	defer cancel()
 	compose := func(args ...string) string {
-		return dockerOutput(t, ctx, append([]string{"compose", "-p", project, "-f", "docker-compose.yml", "-f", override, "-f", probes}, args...)...)
+		return dockerOutput(t, ctx, append(replicaComposeArgs(project, override, probes), args...)...)
 	}
 	replicas := func(count int) map[string]string {
 		t.Helper()
@@ -417,7 +417,11 @@ func watchGateway(t *testing.T, ctx context.Context, base string) gatewayWatch {
 
 	ctx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+"/ws?sessionId=demo", nil)
+	address := "ws" + strings.TrimPrefix(base, "http")
+	if os.Getenv("SEAT_SCALE_TRANSPORT") == "graphql" {
+		return watchGatewaySubscription(t, ctx, cancel, base, address)
+	}
+	conn, _, err := websocket.Dial(ctx, address+"/ws?sessionId=demo", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

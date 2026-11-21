@@ -3,8 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 mode=${1:-gateway}
-if [[ $# -gt 1 || ( "$mode" != gateway && "$mode" != inventory && "$mode" != reservation ) ]]; then
-  echo "usage: $0 [gateway|inventory|reservation]" >&2
+export SEAT_SCALE_TRANSPORT=${2:-ws}
+if [[ $# -gt 2 || ( "$mode" != gateway && "$mode" != inventory && "$mode" != reservation ) || ( "$SEAT_SCALE_TRANSPORT" != ws && "$SEAT_SCALE_TRANSPORT" != graphql ) ]]; then
+  echo "usage: $0 [gateway|inventory|reservation] [ws|graphql]" >&2
   exit 2
 fi
 
@@ -33,7 +34,11 @@ volumes:
     name: $project-data
 EOF
 
-compose=(docker compose -p "$project" -f docker-compose.yml -f "$SEAT_SCALE_OVERRIDE")
+compose=(docker compose -p "$project" -f docker-compose.yml)
+if [[ "$SEAT_SCALE_TRANSPORT" == graphql ]]; then
+  compose+=(-f compose.subscriptions.yml)
+fi
+compose+=(-f "$SEAT_SCALE_OVERRIDE")
 if [[ "$mode" != gateway ]]; then
   # Direct gRPC is reachable only on random loopback ports in this test stack.
   service=inventory
