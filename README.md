@@ -2,7 +2,7 @@
 
 A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and microservice design in one Go monorepo. Two people can try to hold the same seat, but only one succeeds. Everyone watching the session sees availability change without refreshing the page.
 
-**Status: v1 complete, with FIFO waitlists for all seats.** Docker Compose runs one replica per service by default and can scale the Gateway behind Nginx.
+**Status: v1 complete, with FIFO waitlists for all seats.** Docker Compose runs one replica per service by default and can scale Gateway and Inventory independently.
 
 ## Goals
 
@@ -19,7 +19,7 @@ A real-time seat reservation system for practicing WebSocket, gRPC, GraphQL, and
 - Push seat-map changes to other browsers in the same session. After reconnecting, refresh the map even if some notifications were missed.
 - Join or leave a queue directly from its seat. The tile shows your FIFO position while you wait. After release or expiry, the first waiting customer sees a 30-second offer on that tile and can confirm or release it there. Booking closes only that seat's queue.
 
-Out of scope: payments, production authentication, scaling Inventory or Reservation, durable notification replay, and Web3 ticket issuance. Demo customer IDs are supplied by the client; they are not authenticated identities.
+Out of scope: payments, production authentication, scaling Reservation, durable notification replay, and Web3 ticket issuance. Demo customer IDs are supplied by the client; they are not authenticated identities.
 
 ## Stack
 
@@ -97,7 +97,16 @@ docker compose up -d --no-deps --scale go-seat-reservation-gateway=3 go-seat-res
 docker compose up -d --no-deps --scale go-seat-reservation-gateway=1 go-seat-reservation-gateway
 ```
 
-Existing WebSockets stay with their Gateway until it stops. Browsers affected by scale-down reconnect through the same URL and refetch. Requests can fail briefly while Nginx refreshes the addresses of removed replicas.
+Existing WebSockets stay with their Gateway until it stops. Browsers affected by scale-down reconnect through the same URL and refetch.
+
+Scale Inventory independently with the same Compose project:
+
+```bash
+docker compose up -d --no-deps --scale go-seat-reservation-inventory=3 go-seat-reservation-inventory
+docker compose up -d --no-deps --scale go-seat-reservation-inventory=1 go-seat-reservation-inventory
+```
+
+Inventory replicas share `inventory_db` and use PostgreSQL notifications to invalidate snapshots across replicas. Gateway and Reservation use a stable internal gRPC endpoint in Nginx; existing streams stay with their replica until they disconnect. Requests can fail briefly while Nginx refreshes the addresses of removed replicas. Nginx does not retry Inventory RPCs.
 
 ## Development and Verification
 
@@ -109,6 +118,7 @@ Without Compose, run `go run ./cmd/inventory`, `go run ./cmd/reservation`, and `
 - `node --test tests/browser/*.test.mjs`: exercise reconnect, snapshot refresh, and seat-tile states.
 - `E2E_GATEWAY_URL=http://localhost:8080 node --test tests/e2e/booking.test.mjs`: run a real HTTP and WebSocket test against a **fresh, disposable Compose stack**. This changes bookings in both sessions. The end-to-end test needs Node 22 or later.
 - `tests/e2e/replica-scale.sh`: verify Gateway scale-up and scale-down in a disposable Compose stack. Requires Node 22+, Chrome, and Playwright; set `SEAT_SCALE_PLAYWRIGHT_MODULE` to the module's absolute path if installed outside the repo.
+- `tests/e2e/replica-scale.sh inventory`: verify Inventory scaling, cross-replica contention, and Gateway watch recovery after stopping its Inventory replica. Uses real gRPC, HTTP and WebSocket in a disposable Compose stack; Chrome is not required.
 - `node tests/benchmark/compare.mjs`: compare polling and server streaming with installed Chrome and Playwright. It starts disposable, in-memory services and prints latency and RPC counts as JSON. Set `BENCH_PLAYWRIGHT_MODULE` to the module's absolute path if Playwright is installed outside the repo.
 - `WAITLIST_BENCHMARK=1 go test -v ./internal/reservation -run '^TestWaitlistBurstPerformance$'`: with both PostgreSQL test DSNs set, measure a synchronized 96-seat expiry and compare direct Hold latency on an unqueued seat.
 
