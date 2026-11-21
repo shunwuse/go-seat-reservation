@@ -86,7 +86,15 @@ func (p *postgresStore) view(ctx context.Context, read func(map[string]seatHold)
 func (p *postgresStore) update(ctx context.Context, apply func(seatTx) error) error {
 	// Serialize writes within a session, including requests that reuse an operation ID for different seats.
 	return p.withSessionLock(ctx, `SELECT session_id FROM inventory_sessions WHERE session_id = $1 FOR UPDATE`, func(tx pgx.Tx) error {
-		return apply(postgresTx{ctx: ctx, tx: tx, sessionID: p.sessionID})
+		seats := &postgresTx{ctx: ctx, tx: tx, sessionID: p.sessionID}
+		if err := apply(seats); err != nil || !seats.changed {
+			return err
+		}
+
+		// PostgreSQL delivers the hint only if the seat transaction commits.
+		_, err := tx.Exec(ctx, `SELECT pg_notify(`+inventoryChannelSQL+`, $1)`, p.sessionID)
+
+		return err
 	})
 }
 
@@ -114,10 +122,14 @@ func (p *postgresStore) withSessionLock(ctx context.Context, lockQuery string, a
 	return status.Error(codes.Unavailable, "inventory storage unavailable")
 }
 
+// NOTIFY is database-wide. Scope the channel to this store's schema as well.
+const inventoryChannelSQL = `'seat_inventory_' || md5(current_schema()::text)`
+
 type postgresTx struct {
 	ctx       context.Context
 	tx        pgx.Tx
 	sessionID string
+	changed   bool
 }
 
 func (p postgresTx) getHold(seatID string) (seatHold, error) {
@@ -131,11 +143,14 @@ func (p postgresTx) getHold(seatID string) (seatHold, error) {
 	return hold, err
 }
 
-func (p postgresTx) saveHold(seatID string, hold seatHold) error {
+func (p *postgresTx) saveHold(seatID string, hold seatHold) error {
 	_, err := p.tx.Exec(p.ctx, `
 		UPDATE inventory_seats SET hold_id = $3, expires_at = $4, booked = $5
 		WHERE session_id = $1 AND seat_id = $2
 	`, p.sessionID, seatID, hold.id, hold.expiresAt, hold.booked)
+	if err == nil {
+		p.changed = true
+	}
 
 	return err
 }
@@ -153,13 +168,15 @@ func (p postgresTx) wasReleased(seatID, holdID string) (bool, error) {
 	return exists, err
 }
 
-func (p postgresTx) releaseHold(seatID, holdID string) error {
+func (p *postgresTx) releaseHold(seatID, holdID string) error {
 	if _, err := p.tx.Exec(p.ctx, `
 		UPDATE inventory_seats SET hold_id = NULL, expires_at = NULL
 		WHERE session_id = $1 AND seat_id = $2
 	`, p.sessionID, seatID); err != nil {
 		return err
 	}
+
+	p.changed = true
 
 	return p.rememberRelease(seatID, holdID)
 }
