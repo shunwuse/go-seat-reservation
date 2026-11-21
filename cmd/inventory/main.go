@@ -66,9 +66,12 @@ func main() {
 	)
 	inventoryv1.RegisterSeatInventoryServiceServer(server, service)
 
-	expiryCtx, stopExpiry := context.WithCancel(context.Background())
-	defer stopExpiry()
-	service.StartExpiryNotifications(expiryCtx)
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	defer stopWorkers()
+	service.StartExpiryNotifications(workerCtx)
+	if pool != nil {
+		go service.RunPostgresInvalidations(workerCtx, pool.Config().ConnConfig)
+	}
 
 	log.Printf("inventory gRPC server listening on %s", listener.Addr())
 	if err := lifecycle.ServeGRPC(shutdown, server, listener, lifecycle.DrainTimeout); err != nil {
