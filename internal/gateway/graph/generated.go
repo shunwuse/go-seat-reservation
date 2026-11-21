@@ -31,6 +31,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 type ResolverRoot interface {
 	Mutation() MutationResolver
 	Query() QueryResolver
+	Subscription() SubscriptionResolver
 }
 
 type DirectiveRoot struct {
@@ -62,6 +63,10 @@ type ComplexityRoot struct {
 		State func(childComplexity int) int
 	}
 
+	SeatChange struct {
+		SessionID func(childComplexity int) int
+	}
+
 	Session struct {
 		ID           func(childComplexity int) int
 		Reservations func(childComplexity int) int
@@ -72,6 +77,10 @@ type ComplexityRoot struct {
 	SessionSummary struct {
 		ID   func(childComplexity int) int
 		Name func(childComplexity int) int
+	}
+
+	Subscription struct {
+		SeatChanges func(childComplexity int, sessionID string) int
 	}
 
 	WaitlistEntry struct {
@@ -96,6 +105,9 @@ type MutationResolver interface {
 type QueryResolver interface {
 	Sessions(ctx context.Context) ([]*model.SessionSummary, error)
 	Session(ctx context.Context, id string, customerID *string) (*model.Session, error)
+}
+type SubscriptionResolver interface {
+	SeatChanges(ctx context.Context, sessionID string) (<-chan *model.SeatChange, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -228,6 +240,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Seat.State(childComplexity), true
 
+	case "SeatChange.sessionId":
+		if e.ComplexityRoot.SeatChange.SessionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SeatChange.SessionID(childComplexity), true
+
 	case "Session.id":
 		if e.ComplexityRoot.Session.ID == nil {
 			break
@@ -265,6 +284,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionSummary.Name(childComplexity), true
+
+	case "Subscription.seatChanges":
+		if e.ComplexityRoot.Subscription.SeatChanges == nil {
+			break
+		}
+
+		args, err := ec.field_Subscription_seatChanges_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Subscription.SeatChanges(childComplexity, args["sessionId"].(string)), true
 
 	case "WaitlistEntry.id":
 		if e.ComplexityRoot.WaitlistEntry.ID == nil {
@@ -353,6 +384,23 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 				Data: buf.Bytes(),
 			}
 		}
+	case ast.Subscription:
+		next := ec._Subscription(ctx, opCtx.Operation.SelectionSet)
+
+		var buf bytes.Buffer
+		return func(ctx context.Context) *graphql.Response {
+			buf.Reset()
+			data := next(ctx)
+
+			if data == nil {
+				return nil
+			}
+			data.MarshalGQL(&buf)
+
+			return &graphql.Response{
+				Data: buf.Bytes(),
+			}
+		}
 
 	default:
 		return graphql.OneShot(graphql.ErrorResponse(ctx, "unsupported GraphQL operation"))
@@ -420,6 +468,14 @@ func (ec *executionContext) childFields_Seat(ctx context.Context, field graphql.
 		return ec.fieldContext_Seat_state(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Seat", field.Name)
+}
+
+func (ec *executionContext) childFields_SeatChange(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "sessionId":
+		return ec.fieldContext_SeatChange_sessionId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SeatChange", field.Name)
 }
 
 func (ec *executionContext) childFields_Session(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -679,6 +735,20 @@ func (ec *executionContext) field_Query_session_args(ctx context.Context, rawArg
 		return nil, err
 	}
 	args["customerId"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Subscription_seatChanges_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
 	return args, nil
 }
 
@@ -1252,6 +1322,29 @@ func (ec *executionContext) fieldContext_Seat_state(_ context.Context, field gra
 	return graphql.NewScalarFieldContext("Seat", field, false, false, errors.New("field of type SeatState does not have child fields"))
 }
 
+func (ec *executionContext) _SeatChange_sessionId(ctx context.Context, field graphql.CollectedField, obj *model.SeatChange) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SeatChange_sessionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SessionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SeatChange_sessionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SeatChange", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
 func (ec *executionContext) _Session_id(ctx context.Context, field graphql.CollectedField, obj *model.Session) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1415,6 +1508,50 @@ func (ec *executionContext) _SessionSummary_name(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_SessionSummary_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SessionSummary", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _Subscription_seatChanges(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
+	return graphql.ResolveFieldStream(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Subscription_seatChanges(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Subscription().SeatChanges(ctx, fc.Args["sessionId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SeatChange) graphql.Marshaler {
+			return ec.marshalNSeatChange2ᚖexampleᚗcomᚋseatᚑreservationᚋinternalᚋgatewayᚋgraphᚋmodelᚐSeatChange(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Subscription_seatChanges(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Subscription",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SeatChange(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Subscription_seatChanges_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _WaitlistEntry_id(ctx context.Context, field graphql.CollectedField, obj *model.WaitlistEntry) (ret graphql.Marshaler) {
@@ -3046,6 +3183,44 @@ func (ec *executionContext) _Seat(ctx context.Context, sel ast.SelectionSet, obj
 	return out
 }
 
+var seatChangeImplementors = []string{"SeatChange"}
+
+func (ec *executionContext) _SeatChange(ctx context.Context, sel ast.SelectionSet, obj *model.SeatChange) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, seatChangeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SeatChange")
+		case "sessionId":
+			out.Values[i] = ec._SeatChange_sessionId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var sessionImplementors = []string{"Session"}
 
 func (ec *executionContext) _Session(ctx context.Context, sel ast.SelectionSet, obj *model.Session) graphql.Marshaler {
@@ -3140,6 +3315,26 @@ func (ec *executionContext) _SessionSummary(ctx context.Context, sel ast.Selecti
 	})
 
 	return out
+}
+
+var subscriptionImplementors = []string{"Subscription"}
+
+func (ec *executionContext) _Subscription(ctx context.Context, sel ast.SelectionSet) func(ctx context.Context) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, subscriptionImplementors)
+	ctx = graphql.WithFieldContext(ctx, &graphql.FieldContext{
+		Object: "Subscription",
+	})
+	if len(fields) != 1 {
+		graphql.AddErrorf(ctx, "must subscribe to exactly one stream")
+		return nil
+	}
+
+	switch fields[0].Name {
+	case "seatChanges":
+		return ec._Subscription_seatChanges(ctx, fields[0])
+	default:
+		panic("unknown field " + strconv.Quote(fields[0].Name))
+	}
 }
 
 var waitlistEntryImplementors = []string{"WaitlistEntry"}
@@ -3688,6 +3883,16 @@ func (ec *executionContext) marshalNSeat2ᚖexampleᚗcomᚋseatᚑreservation�
 		return graphql.Null
 	}
 	return ec._Seat(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNSeatChange2ᚖexampleᚗcomᚋseatᚑreservationᚋinternalᚋgatewayᚋgraphᚋmodelᚐSeatChange(ctx context.Context, sel ast.SelectionSet, v *model.SeatChange) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._SeatChange(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNSeatState2exampleᚗcomᚋseatᚑreservationᚋinternalᚋgatewayᚋgraphᚋmodelᚐSeatState(ctx context.Context, v any) (model.SeatState, error) {

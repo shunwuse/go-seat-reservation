@@ -19,6 +19,7 @@ type Resolver struct {
 	inventory          inventoryv1.SeatInventoryServiceClient
 	reservation        reservationv1.ReservationServiceClient
 	reservationChanged func(sessionID string)
+	updates            *SessionUpdates
 }
 
 func NewResolver(inventory inventoryv1.SeatInventoryServiceClient, reservation reservationv1.ReservationServiceClient, reservationChanged func(string)) *Resolver {

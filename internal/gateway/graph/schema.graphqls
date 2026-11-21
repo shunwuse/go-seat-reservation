@@ -8,6 +8,15 @@ type SessionSummary {
   name: String!
 }
 
+type Subscription {
+  """Signals that the selected session snapshot should be refetched."""
+  seatChanges(sessionId: ID!): SeatChange!
+}
+
+type SeatChange {
+  sessionId: ID!
+}
+
 type Mutation {
   holdSeat(input: HoldSeatInput!): Reservation!
   confirmReservation(input: ConfirmReservationInput!): Reservation!

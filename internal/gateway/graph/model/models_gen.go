@@ -55,6 +55,10 @@ type Seat struct {
 	State SeatState `json:"state"`
 }
 
+type SeatChange struct {
+	SessionID string `json:"sessionId"`
+}
+
 type Session struct {
 	ID    string  `json:"id"`
 	Seats []*Seat `json:"seats"`
@@ -67,6 +71,9 @@ type Session struct {
 type SessionSummary struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+type Subscription struct {
 }
 
 type WaitlistEntry struct {
