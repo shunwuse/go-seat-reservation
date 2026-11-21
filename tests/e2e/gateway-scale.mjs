@@ -47,8 +47,9 @@ const headerValue = (headers, name) => Object.entries(headers).find(([key]) => k
 async function openObserver() {
   const context = await browser.newContext();
   await context.addInitScript(() => {
-    // Guarantee a write occurs after the socket closes and before it can reconnect.
-    window.pauseSeatSockets = false;
+    // Keep the initial asset/snapshot requests from influencing least_conn
+    // during the handshake. The same gate controls the scale-down outage.
+    window.pauseSeatSockets = true;
     const Socket = window.WebSocket;
     window.WebSocket = class extends Socket {
       constructor(...args) {
@@ -73,10 +74,11 @@ async function openObserver() {
   devtools.on("Network.webSocketClosed", ({ requestId }) => requests.delete(requestId));
   await devtools.send("Network.enable");
   await page.goto(base);
-  await live(page, "Live updates on").waitFor();
   for (const id of ["A11", "A12"]) {
     await seat(page, id, "Available").waitFor();
   }
+  await page.evaluate(() => { window.pauseSeatSockets = false; });
+  await live(page, "Live updates on").waitFor();
   assert.equal(sockets.length, 1, "expected one initial WebSocket");
   assert.equal(sockets[0].path, path);
 
