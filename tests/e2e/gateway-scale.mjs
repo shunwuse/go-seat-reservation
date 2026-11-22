@@ -32,8 +32,13 @@ async function replicaAddresses(count) {
   const ids = (await compose("ps", "-q", gateway)).split("\n").filter(Boolean);
   assert.equal(ids.length, count);
   const { stdout } = await docker("docker", ["inspect", "--format",
-    "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}:8080", ...ids], { timeout: 5000 });
-  const addresses = new Set(stdout.trim().split("\n"));
+    "{{.Config.StopTimeout}} {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}:8080", ...ids], { timeout: 5000 });
+  const addresses = new Set(stdout.trim().split("\n").map(line => {
+    const [seconds, address] = line.split(" ");
+    assert.equal(seconds, "5", "Gateway must receive Compose's five-second stop grace period");
+
+    return address;
+  }));
   assert.equal(addresses.size, count);
 
   return addresses;
@@ -162,11 +167,23 @@ try {
   }));
   console.log("Scale-up reached all three Gateways and kept the original socket.");
 
+  const stoppingSince = new Date().toISOString();
   const [survivor] = await scale(1);
+  const scaledDownAt = Date.now();
+  // Compose removes the stopped containers. Read their exit codes from Docker's events.
+  const { stdout: exits } = await docker("docker", [
+    "events", "--since", stoppingSince, "--until", new Date().toISOString(),
+    "--filter", "type=container", "--filter", "event=die",
+    "--filter", `label=com.docker.compose.project=${project}`,
+    "--filter", `label=com.docker.compose.service=${gateway}`,
+    "--format", "{{.Actor.Attributes.exitCode}}",
+  ], { timeout: 5000 });
+  assert.deepEqual(exits.trim().split("\n"), ["0", "0"], "both removed Gateways must exit normally");
   assert.ok(observers.has(survivor), "scale-down should keep an existing replica");
   const removed = [...observers.entries()].filter(([upstream]) => upstream !== survivor);
   await Promise.all(removed.map(([, { page }]) => live(page, "Live updates offline · reconnecting").waitFor()));
   await waitForSurvivor(survivor);
+  console.log(`Gateway routing verified on the survivor ${Date.now() - scaledDownAt} ms after scale-down (including the stability window).`);
   assert.equal(await hold("A12"), survivor);
   const retained = observers.get(survivor);
   await seat(retained.page, "A12", "Held").waitFor();

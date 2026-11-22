@@ -43,8 +43,12 @@ func TestMixedReplicaFailover(t *testing.T) {
 		}
 		out := make(map[string]string, count)
 		for _, id := range ids {
-			ip := dockerOutput(t, ctx, "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", id)
-			out[ip+":"+port] = id
+			inspect := dockerOutput(t, ctx, "inspect", "--format", "{{.Config.StopTimeout}} {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", id)
+			fields := strings.Fields(inspect)
+			if len(fields) != 2 || fields[0] != "5" {
+				t.Fatalf("%s did not receive Compose's five-second stop grace period: %q", service, inspect)
+			}
+			out[fields[1]+":"+port] = id
 		}
 
 		return out
@@ -149,10 +153,11 @@ func TestMixedReplicaFailover(t *testing.T) {
 		waitBrowserQueue(t, ctx, w, "bob", "A12", "WAITING")
 	}
 
-	dockerOutput(t, ctx, "stop", "--time", "1", stockVictim)
+	stoppedAt := stopMixedReplica(t, ctx, stockVictim)
 	stockSurvivor := replicas(inventoryService, "50051", 1)
 	mixedAssertStopped(t, stockSurvivor, stockVictim)
 	waitInventoryRoutes(t, ctx, stock, stockSurvivor)
+	t.Logf("Inventory routing verified on the survivor %v after stop (including the stability window)", time.Since(stoppedAt).Round(time.Millisecond))
 	// Direct Inventory writes do not trigger the Gateway's mutation fast path.
 	probe, err := stock.HoldSeat(ctx, &inventoryv1.HoldSeatRequest{SessionId: "demo", SeatId: "A14", OperationId: "mixed-inventory-probe"})
 	if err != nil {
@@ -169,10 +174,11 @@ func TestMixedReplicaFailover(t *testing.T) {
 	}
 	t.Log("stopped the originally watched Inventory: both original sockets received direct Hold and Confirm")
 
-	dockerOutput(t, ctx, "stop", "--time", "1", bookingsVictim)
+	stoppedAt = stopMixedReplica(t, ctx, bookingsVictim)
 	bookingSurvivor := replicas(reservationService, "50052", 1)
 	mixedAssertStopped(t, bookingSurvivor, bookingsVictim)
 	waitBookingRoutes(bookingSurvivor)
+	t.Logf("Reservation routing verified on the survivor %v after stop (including the stability window)", time.Since(stoppedAt).Round(time.Millisecond))
 	// Joining then withdrawing emits Reservation-only signals without modifying Inventory.
 	const queueProbe = "mixed-reservation-probe"
 	entry := joinReplicaQueue(t, ctx, bookings, "A12", queueProbe, 2)
@@ -229,6 +235,18 @@ func TestMixedReplicaFailover(t *testing.T) {
 		t.Fatalf("want exactly one confirmed row for Bob, got %q", bookings)
 	}
 	t.Log("same Hold → FIFO offer → confirmation workflow completed after both stops; both original sockets saw Booked")
+}
+
+func stopMixedReplica(t *testing.T, ctx context.Context, id string) time.Time {
+	t.Helper()
+
+	dockerOutput(t, ctx, "stop", id) // Honor the container's configured Compose grace period.
+	stoppedAt := time.Now()
+	if exit := dockerOutput(t, ctx, "inspect", "--format", "{{.State.ExitCode}}", id); exit != "0" {
+		t.Fatalf("replica %s did not exit gracefully: code %s", id, exit)
+	}
+
+	return stoppedAt
 }
 
 func mixedOriginalReplica(t *testing.T, original, expanded map[string]string) string {
