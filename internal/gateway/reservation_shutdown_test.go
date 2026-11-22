@@ -31,14 +31,7 @@ func TestReservationSIGTERMDrainsCommittedHoldWithWatchOpen(t *testing.T) {
 	if stockDSN == "" || bookingDSN == "" {
 		t.Skip("set INVENTORY_TEST_DSN and RESERVATION_TEST_DSN to run the process shutdown test")
 	}
-	buildCtx, stopBuild := context.WithTimeout(t.Context(), time.Minute)
-	defer stopBuild()
-	binary := filepath.Join(t.TempDir(), "reservation")
-	build := exec.CommandContext(buildCtx, "go", "build", "-o", binary, "./cmd/reservation")
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build Reservation: %v\n%s", err, out)
-	}
+	binary := buildShutdownBinary(t, "reservation")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -110,17 +103,7 @@ func TestReservationSIGTERMDrainsCommittedHoldWithWatchOpen(t *testing.T) {
 
 	// Release the response when the listener stops accepting new connections,
 	// not when the process exits: an actual drain must be allowed to complete.
-	waitCtx, stopWait := context.WithTimeout(ctx, time.Second)
-	waitCancellationDatabase(t, waitCtx, "the signaled Reservation closing its listener", func() (bool, error) {
-		dialer := net.Dialer{Timeout: 25 * time.Millisecond}
-		conn, err := dialer.DialContext(waitCtx, "tcp", victim.address)
-		if err == nil {
-			_ = conn.Close()
-		}
-
-		return errors.Is(err, syscall.ECONNREFUSED), nil
-	})
-	stopWait()
+	waitShutdownListener(t, ctx, victim.address)
 	close(gate.reply)
 	result := receiveCancellationSignal(t, ctx, "original Hold RPC outcome", rpc)
 	select {
@@ -194,12 +177,20 @@ func (s *shutdownHoldGate) HoldSeat(ctx context.Context, req *inventoryv1.HoldSe
 func shutdownInventoryServer(t *testing.T, service inventoryv1.SeatInventoryServiceServer) string {
 	t.Helper()
 
+	return shutdownGRPCServer(t, func(server *grpc.Server) {
+		inventoryv1.RegisterSeatInventoryServiceServer(server, service)
+	})
+}
+
+func shutdownGRPCServer(t *testing.T, register func(*grpc.Server)) string {
+	t.Helper()
+
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := grpc.NewServer()
-	inventoryv1.RegisterSeatInventoryServiceServer(server, service)
+	register(server)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 
@@ -218,28 +209,66 @@ func shutdownReservationClient(t *testing.T, address string) reservationv1.Reser
 	return reservationv1.NewReservationServiceClient(conn)
 }
 
-type shutdownReservationProcess struct {
+func buildShutdownBinary(t *testing.T, service string) string {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	binary := filepath.Join(t.TempDir(), service)
+	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/"+service)
+	build.Dir = "../.."
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build %s: %v\n%s", service, err, out)
+	}
+
+	return binary
+}
+
+func waitShutdownListener(t *testing.T, ctx context.Context, address string) {
+	t.Helper()
+
+	waitCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	waitCancellationDatabase(t, waitCtx, "the signaled service closing its listener", func() (bool, error) {
+		dialer := net.Dialer{Timeout: 25 * time.Millisecond}
+		conn, err := dialer.DialContext(waitCtx, "tcp", address)
+		if err == nil {
+			_ = conn.Close()
+		}
+
+		return errors.Is(err, syscall.ECONNREFUSED), nil
+	})
+}
+
+type shutdownProcess struct {
 	cmd     *exec.Cmd
 	done    chan struct{}
 	err     error // Read only after done closes.
 	address string
 }
 
-func startReservationProcess(t *testing.T, ctx context.Context, binary, dsn, inventoryTarget string) *shutdownReservationProcess {
+func startReservationProcess(t *testing.T, ctx context.Context, binary, dsn, inventoryTarget string) *shutdownProcess {
 	t.Helper()
 
-	logFile, err := os.CreateTemp(t.TempDir(), "reservation-*.log")
+	return startShutdownProcess(t, ctx, binary, "reservation gRPC server listening on ", []string{"RESERVATION_DSN=" + dsn}, "-inventory-addr", inventoryTarget)
+}
+
+func startShutdownProcess(t *testing.T, ctx context.Context, binary, marker string, env []string, args ...string) *shutdownProcess {
+	t.Helper()
+
+	logFile, err := os.CreateTemp(t.TempDir(), "service-*.log")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer logFile.Close()
-	cmd := exec.CommandContext(ctx, binary, "-listen-addr", "127.0.0.1:0", "-inventory-addr", inventoryTarget)
-	cmd.Env = append(cmd.Environ(), "RESERVATION_DSN="+dsn, "OTEL_EXPORTER_OTLP_ENDPOINT=", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=")
+	cmd := exec.CommandContext(ctx, binary, append([]string{"-listen-addr", "127.0.0.1:0"}, args...)...)
+	cmd.Env = append(cmd.Environ(), "OTEL_EXPORTER_OTLP_ENDPOINT=", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=")
+	cmd.Env = append(cmd.Env, env...)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	proc := &shutdownReservationProcess{cmd: cmd, done: make(chan struct{})}
+	proc := &shutdownProcess{cmd: cmd, done: make(chan struct{})}
 	go func() {
 		proc.err = cmd.Wait()
 		close(proc.done)
@@ -253,15 +282,14 @@ func startReservationProcess(t *testing.T, ctx context.Context, binary, dsn, inv
 		}
 		if t.Failed() {
 			output, _ := os.ReadFile(logFile.Name())
-			t.Logf("Reservation %d output:\n%s", cmd.Process.Pid, output)
+			t.Logf("%s (%d) output:\n%s", filepath.Base(binary), cmd.Process.Pid, output)
 		}
 	})
-	waitCancellationDatabase(t, ctx, "the Reservation process announcing its listen address", func() (bool, error) {
+	waitCancellationDatabase(t, ctx, "the service process announcing its listen address", func() (bool, error) {
 		output, err := os.ReadFile(logFile.Name())
 		if err != nil {
 			return false, err
 		}
-		const marker = "reservation gRPC server listening on "
 		for _, line := range strings.Split(string(output), "\n") {
 			var event struct{ Msg string }
 			if json.Unmarshal([]byte(line), &event) != nil || !strings.HasPrefix(event.Msg, marker) {
@@ -273,6 +301,10 @@ func startReservationProcess(t *testing.T, ctx context.Context, binary, dsn, inv
 		}
 		select {
 		case <-proc.done:
+			if proc.err == nil {
+				return false, errors.New("service exited before announcing its listen address")
+			}
+
 			return false, proc.err
 		default:
 			return false, nil
