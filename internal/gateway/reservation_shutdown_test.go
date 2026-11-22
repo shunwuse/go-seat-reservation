@@ -26,7 +26,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func TestReservationSIGTERMDuringCommittedHold(t *testing.T) {
+func TestReservationSIGTERMDrainsCommittedHoldWithWatchOpen(t *testing.T) {
 	stockDSN, bookingDSN := os.Getenv("INVENTORY_TEST_DSN"), os.Getenv("RESERVATION_TEST_DSN")
 	if stockDSN == "" || bookingDSN == "" {
 		t.Skip("set INVENTORY_TEST_DSN and RESERVATION_TEST_DSN to run the process shutdown test")
@@ -66,6 +66,22 @@ func TestReservationSIGTERMDuringCommittedHold(t *testing.T) {
 			t.Fatalf("Reservation replica not serving before fault: %v", err)
 		}
 	}
+	watch, err := victimClient.WatchWaitlistChanges(ctx, &reservationv1.WatchWaitlistChangesRequest{SessionId: "demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := watch.Recv(); err != nil {
+		t.Fatalf("watch not open before shutdown: %v", err)
+	}
+	watchEnded := make(chan error, 1)
+	go func() {
+		for {
+			if _, err := watch.Recv(); err != nil {
+				watchEnded <- err
+				return
+			}
+		}
+	}()
 
 	type rpcResult struct {
 		value *reservationv1.CreateReservationResponse
@@ -112,18 +128,13 @@ func TestReservationSIGTERMDuringCommittedHold(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatalf("signaled Reservation did not exit: %v", ctx.Err())
 	}
-	code := status.Code(result.err)
-	switch code {
-	case codes.OK:
-		if result.value.GetReservation().GetReservationId() != original.operationID || victim.err != nil {
-			t.Fatalf("unexpected draining outcome: %v, process exit %v", result.value, victim.err)
-		}
-		t.Log("drained: the original RPC completed and Reservation exited cleanly")
-	case codes.Unavailable:
-		t.Logf("interrupted: original RPC status=%s; Reservation exit=%v", code, victim.err)
-	default:
-		t.Fatalf("unexpected original RPC outcome: %v, process exit %v", result.err, victim.err)
+	if result.err != nil || result.value.GetReservation().GetReservationId() != original.operationID || victim.err != nil {
+		t.Fatalf("original RPC did not drain cleanly: %v, %v; process exit: %v", result.value, result.err, victim.err)
 	}
+	if err := receiveCancellationSignal(t, ctx, "inbound watch closure", watchEnded); status.Code(err) != codes.Canceled {
+		t.Fatalf("existing watch should be canceled by shutdown: %v", err)
+	}
+	t.Log("drained: the original RPC completed, the long-lived watch canceled, and Reservation exited cleanly")
 
 	var visible *reservationv1.Reservation
 	waitCancellationDatabase(t, ctx, "the survivor exposing one reservation", func() (bool, error) {
@@ -156,9 +167,6 @@ func TestReservationSIGTERMDuringCommittedHold(t *testing.T) {
 		t.Fatalf("resolved intent still pending: %t, %v", pending, err)
 	}
 	t.Log("survivor exposed exactly one reservation with the original Hold ID and expiry, without retrying the mutation")
-	if code != codes.OK && os.Getenv("SEAT_REQUIRE_RESERVATION_DRAIN") == "1" {
-		t.Fatalf("expected SIGTERM to drain the original RPC, got %s", code)
-	}
 }
 
 type shutdownHoldGate struct {
