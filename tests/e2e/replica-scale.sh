@@ -4,8 +4,12 @@ cd "$(dirname "$0")/../.."
 
 mode=${1:-gateway}
 export SEAT_SCALE_TRANSPORT=${2:-ws}
-if [[ $# -gt 2 || ( "$mode" != gateway && "$mode" != inventory && "$mode" != reservation ) || ( "$SEAT_SCALE_TRANSPORT" != ws && "$SEAT_SCALE_TRANSPORT" != graphql ) ]]; then
-  echo "usage: $0 [gateway|inventory|reservation] [ws|graphql]" >&2
+case "$mode" in
+  gateway|inventory|reservation|mixed) ;;
+  *) echo "usage: $0 [gateway|inventory|reservation|mixed] [ws|graphql]" >&2; exit 2 ;;
+esac
+if [[ $# -gt 2 || ( "$SEAT_SCALE_TRANSPORT" != ws && "$SEAT_SCALE_TRANSPORT" != graphql ) ]]; then
+  echo "usage: $0 [gateway|inventory|reservation|mixed] [ws|graphql]" >&2
   exit 2
 fi
 
@@ -39,7 +43,15 @@ if [[ "$SEAT_SCALE_TRANSPORT" == graphql ]]; then
   compose+=(-f compose.subscriptions.yml)
 fi
 compose+=(-f "$SEAT_SCALE_OVERRIDE")
-if [[ "$mode" != gateway ]]; then
+if [[ "$mode" == mixed ]]; then
+  export SEAT_SCALE_PROBES="$tmp/probes.yml"
+  cat > "$SEAT_SCALE_PROBES" <<EOF
+services:
+  go-seat-reservation-proxy:
+    ports: ["127.0.0.1::50051", "127.0.0.1::50052"]
+EOF
+  compose+=(-f "$SEAT_SCALE_PROBES")
+elif [[ "$mode" != gateway ]]; then
   # Direct gRPC is reachable only on random loopback ports in this test stack.
   service=inventory
   port=50051
@@ -77,12 +89,17 @@ export SEAT_SCALE_URL="http://$("${compose[@]}" port go-seat-reservation-proxy 8
 curl -fsS --max-time 3 --retry 8 --retry-delay 1 "$SEAT_SCALE_URL/" >/dev/null
 case "$mode" in
   inventory)
-    export SEAT_SCALE_INVENTORY_PROXY="$("${compose[@]}" port go-seat-reservation-proxy "$port")"
+    export SEAT_SCALE_INVENTORY_PROXY="$("${compose[@]}" port go-seat-reservation-proxy 50051)"
     go test -v -count=1 ./tests/e2e -run '^TestInventoryScale$'
     ;;
   reservation)
-    export SEAT_SCALE_RESERVATION_PROXY="$("${compose[@]}" port go-seat-reservation-proxy "$port")"
+    export SEAT_SCALE_RESERVATION_PROXY="$("${compose[@]}" port go-seat-reservation-proxy 50052)"
     go test -v -count=1 ./tests/e2e -run '^TestReservationScale$'
+    ;;
+  mixed)
+    export SEAT_SCALE_INVENTORY_PROXY="$("${compose[@]}" port go-seat-reservation-proxy 50051)"
+    export SEAT_SCALE_RESERVATION_PROXY="$("${compose[@]}" port go-seat-reservation-proxy 50052)"
+    go test -v -count=1 ./tests/e2e -run '^TestMixedReplicaFailover$'
     ;;
   gateway)
     node tests/e2e/gateway-scale.mjs

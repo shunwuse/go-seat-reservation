@@ -409,7 +409,8 @@ func watchInventory(t *testing.T, ctx context.Context, client inventoryv1.SeatIn
 
 type gatewayWatch struct {
 	changeWatch
-	url string
+	url      string
+	upstream string
 }
 
 func watchGateway(t *testing.T, ctx context.Context, base string) gatewayWatch {
@@ -421,7 +422,7 @@ func watchGateway(t *testing.T, ctx context.Context, base string) gatewayWatch {
 	if os.Getenv("SEAT_SCALE_TRANSPORT") == "graphql" {
 		return watchGatewaySubscription(t, ctx, cancel, base, address)
 	}
-	conn, _, err := websocket.Dial(ctx, address+"/ws?sessionId=demo", nil)
+	conn, response, err := websocket.Dial(ctx, address+"/ws?sessionId=demo", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +436,7 @@ func watchGateway(t *testing.T, ctx context.Context, base string) gatewayWatch {
 		}
 	})
 
-	return gatewayWatch{watch, base + "/graphql"}
+	return gatewayWatch{watch, base + "/graphql", gatewayUpstream(response.Header)}
 }
 
 func (w gatewayWatch) waitState(t *testing.T, ctx context.Context, id, want string) {

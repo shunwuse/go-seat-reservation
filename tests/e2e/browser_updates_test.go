@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/coder/websocket"
@@ -26,7 +28,7 @@ func watchGatewaySubscription(t *testing.T, ctx context.Context, cancel context.
 	t.Helper()
 
 	const protocol = "graphql-transport-ws"
-	conn, _, err := websocket.Dial(ctx, address+"/graphql", &websocket.DialOptions{Subprotocols: []string{protocol}})
+	conn, response, err := websocket.Dial(ctx, address+"/graphql", &websocket.DialOptions{Subprotocols: []string{protocol}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,5 +87,12 @@ func watchGatewaySubscription(t *testing.T, ctx context.Context, cancel context.
 		}
 	})
 
-	return gatewayWatch{watch, base + "/graphql"}
+	return gatewayWatch{watch, base + "/graphql", gatewayUpstream(response.Header)}
+}
+
+func gatewayUpstream(headers http.Header) string {
+	// Nginx can list failed upstream attempts before the one that replied.
+	addresses := strings.Split(headers.Get("X-Seat-Gateway-Upstream"), ",")
+
+	return strings.TrimSpace(addresses[len(addresses)-1])
 }
